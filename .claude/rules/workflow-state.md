@@ -197,3 +197,9 @@ before Stage 1, as it should have). To open a genuine PR:
 | 2. Architecture (revision 2) | `docs/plans/architecture.md` | ✅ Complete — Q0-Q7 answered, both extra decisions accepted by human | `d658def` |
 | 3. Design Review (re-run, incl. amendments 3a/3b) | `docs/plans/design-review.md` + architecture §§3-9 + requirements FR-2 | ✅ Complete — 2 must-fix + 8 should-note agreed; Q2 label reopened to newest | `2f75064` |
 | 4. Implementation Planning (revision 2 delta, R1-R16) | `docs/plans/impl-plan.md` | ✅ Complete — R1-R16 confirmed, 8 questions answered | `76985f6` |
+
+## Stage 5 task checklist (re-run, layer-complete order R1-R16)
+
+| Task | Status | Commit | Notes |
+|---|---|---|---|
+| R1 migration completion point + open callback | ✅ Done | `84b1fb0` | Playwright 16/16; open-error and fail-fast verified |
