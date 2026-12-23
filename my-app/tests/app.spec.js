@@ -292,3 +292,61 @@ test('R10: case-variant categories show one dropdown option labeled with the new
   await expect(page.locator('li', { hasText: nameB })).toBeVisible();
   await expect(page.locator('li', { hasText: nameC })).toBeVisible();
 });
+
+// R11: All sentinel and union behavior (NFR-4 c, d, e; FR-5; Q4).
+test('R11(c): a zero-item selected category stays in the dropdown after delete under the filter', async ({ page }) => {
+  await page.goto('/');
+  const name = unique('R11c-Item');
+  const category = unique('R11c-Cat');
+
+  await page.fill('input[placeholder="New item name"]', name);
+  await page.fill('input[placeholder="Category (optional)"]', category);
+  await page.click('button:has-text("Add")');
+
+  await page.selectOption('#category-filter', category);
+  await expect(page.locator('li', { hasText: name })).toBeVisible();
+
+  await page.locator('li', { hasText: name }).locator('button:has-text("Delete")').click();
+
+  await expect(page.getByText('No items in this category.')).toBeVisible();
+  // The category has no items left, but the union entry keeps it selectable.
+  const option = page.locator(`#category-filter option[value="${category.toLowerCase()}"]`);
+  await expect(option).toHaveCount(1);
+  await expect(option).toHaveText(category);
+  await expect(page.locator('#category-filter')).toHaveValue(category.toLowerCase());
+});
+
+test('R11(d): a category literally named All is selectable and filters correctly', async ({ page, request }) => {
+  const allName = unique('R11d-AllItem');
+  const otherName = unique('R11d-OtherItem');
+  await request.post('/api/items', { data: { name: allName, category: 'All' } });
+  await request.post('/api/items', { data: { name: otherName, category: unique('R11d-Cat') } });
+
+  await page.goto('/');
+  // The category option has key "all"; the sentinel has value "" and is a different option.
+  await expect(page.locator('#category-filter option[value="all"]')).toHaveText('All');
+  await page.selectOption('#category-filter', { value: 'all' });
+  await expect(page.locator('li', { hasText: allName })).toBeVisible();
+  await expect(page.locator('li', { hasText: otherName })).toHaveCount(0);
+
+  // Selecting the sentinel shows everything again.
+  await page.selectOption('#category-filter', { value: '' });
+  await expect(page.locator('li', { hasText: allName })).toBeVisible();
+  await expect(page.locator('li', { hasText: otherName })).toBeVisible();
+});
+
+test('R11(e): the All option has value "" and shows all items', async ({ page, request }) => {
+  const nameA = unique('R11e-A');
+  const nameB = unique('R11e-B');
+  await request.post('/api/items', { data: { name: nameA, category: unique('R11e-CatA') } });
+  await request.post('/api/items', { data: { name: nameB, category: unique('R11e-CatB') } });
+
+  await page.goto('/');
+  const all = page.locator('#category-filter option[value=""]');
+  await expect(all).toHaveCount(1);
+  await expect(all).toHaveText('All');
+
+  await page.selectOption('#category-filter', { value: '' });
+  await expect(page.locator('li', { hasText: nameA })).toBeVisible();
+  await expect(page.locator('li', { hasText: nameB })).toBeVisible();
+});
