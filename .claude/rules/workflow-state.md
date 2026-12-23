@@ -212,7 +212,12 @@ before Stage 1, as it should have). To open a genuine PR:
 | R8 stale guard and categories fallback | ✅ Done | `df506a7` | browser-verified stale and fallback; not verified pre-R8 code; Playwright 16/16 fresh |
 | R9 spec key assertions (pulled into R7) | ✅ Done | `54e95b6` | app.spec.js lines 144, 228 |
 | R10 case-variant dropdown spec | ✅ Done | `590ce3c` | 17/17 |
+| R14 temp-DB spec (moved off app.db) | ✅ Done | `edf22d2` | 23/23 |
+| R15 startup gating and fail-fast spec (blocks Stage 8) | ✅ Done | `1b9cd02` | weaker Q5 gate check; 25/25 |
+| R16 categories load test (blocks Stage 8) | ✅ Done | `6b0deba` | DB_PATH added to load-test.js; categories avg 16.13 ms, NFR-1 PASSED; 25/25 |
 | R11 All sentinel and union specs | ✅ Done | `177d639` | 20/20 |
 | R12 categories API spec | ✅ Done | `61fdc19`, fix `c123554` | narrowed to own groups to remove a race; 23/23 |
 | R13 trim and blank mapping spec | ✅ Done | `b55462e` | 22/22 |
 | R14 code-point length spec | ✅ Done | `54c76bc` | 23/23 |
+
+**Stage 5 status:** complete for R1-R16. Open for Stage 8: the R12 check was narrowed to remove a race (weakened); the stale-response guard was not checked against pre-R8 code; the FR-8 spec and R10-R13 still write to the real app.db; the R15 listen-gate test is the accepted weaker Q5 form.
