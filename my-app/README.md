@@ -103,6 +103,7 @@ the threshold.
 | GET    | /api/health                     | Health check                                                                   |
 | GET    | /api/items                      | List all items                                                                 |
 | GET    | /api/items?category=&lt;value&gt;   | List items filtered to `<value>`, case-insensitive (e.g. `Fruit` matches `fruit`) |
+| GET    | /api/categories                 | Distinct categories for the filter dropdown: one entry per case-insensitive group, labeled with the newest item's spelling. Returns a JSON array of strings, e.g. `["Home", "Work"]`. Ignores query params. |
 | POST   | /api/items                      | Add a new item. Body: `{ "name": string, "category"?: string }`. `category` is optional — blank/whitespace-only defaults to `"Uncategorized"`; max 50 characters after trimming. |
 | DELETE | /api/items/:id                  | Delete an item                                                                 |
 
