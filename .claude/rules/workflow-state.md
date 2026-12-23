@@ -206,3 +206,4 @@ before Stage 1, as it should have). To open a genuine PR:
 | R2 DB_PATH override | ✅ Done | `43aaab9` | Default path unchanged; temp DB verified; Playwright 16/16 |
 | R3 code-point length | ✅ Done | `14e1fe4` | 50 emoji 201 / 51 emoji 400; Playwright 16/16 |
 | R4 GET trim and blank mapping | ✅ Done | `258c674` | padded and blank queries verified; array 400 kept; Playwright 16/16 |
+| R5 GET /api/categories | ✅ Done | `8130c0f` | newest spelling per group; ASCII-only split kept; sorted by LOWER; Playwright 16/16 |
