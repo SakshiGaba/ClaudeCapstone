@@ -1,40 +1,78 @@
 // Startup gating and fail-fast (NFR-4 g, h; Q7). Each test spawns its own server
 // on a free port against a temp DB. The shared webServer on port 5000 is not used.
 const { test, expect } = require('@playwright/test');
+const net = require('net');
 const path = require('path');
-const { makeTempDir, removeTempDir, spawnServer, firstSuccessfulGet } = require('./support/temp-server');
+const { makeTempDir, removeTempDir, spawnServer } = require('./support/temp-server');
 
 const sqlite3 = require(path.join(__dirname, '..', 'server', 'node_modules', 'sqlite3')).verbose();
 
-// (g) Listen gating, weaker deterministic form (Q5 accepted): the first successful
-// response from a server started on a pre-migration DB includes category on every row.
-test('R15(g): the first successful response on a pre-migration DB includes category on every row', async () => {
+const openDb = (file) =>
+  new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(file, (err) => (err ? reject(err) : resolve(db)));
+  });
+const runSql = (db, sql) =>
+  new Promise((resolve, reject) => db.run(sql, (err) => (err ? reject(err) : resolve())));
+const closeDb = (db) => new Promise((resolve) => db.close(() => resolve()));
+
+// Resolves true if a TCP connection to the port is ever accepted before the process exits.
+// A listener that is bound early (an ungated app.listen) is seen as soon as it accepts.
+async function everAccepted(port, exited) {
+  let done = false;
+  exited.then(() => {
+    done = true;
+  });
+  let accepted = false;
+  while (!done) {
+    const ok = await new Promise((resolve) => {
+      const socket = net.connect(port, '127.0.0.1');
+      socket.once('connect', () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once('error', () => resolve(false));
+    });
+    if (ok) accepted = true;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return accepted;
+}
+
+// (g) Listen gating (NFR-4 g; Q7). An exclusive lock on the pre-migration DB makes the
+// server's first DB statement fail with SQLITE_BUSY, so migration fails. node-sqlite3
+// open succeeds; CREATE TABLE IF NOT EXISTS then waits out the busy timeout (about 2 s
+// measured) and fails. The gated server must then exit 1 with Fatal: and must never
+// accept a connection. An ungated app.listen would accept connections in that window and
+// answer requests (the request itself blocks behind the lock), so this check is
+// deterministic, not timing-dependent. Verified against an ungated mutant: 10 of 10 fail.
+test('R15(g): a pre-migration DB locked during migration gives exit 1 with Fatal and no listener', async () => {
   const dir = makeTempDir();
   const dbPath = path.join(dir, 'pre-migration.db');
   let server;
+  let locker;
   try {
     // Old schema: no category column, one existing row.
-    await new Promise((resolve, reject) => {
-      const db = new sqlite3.Database(dbPath, (openErr) => {
-        if (openErr) return reject(openErr);
-        db.serialize(() => {
-          db.run('CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)');
-          db.run("INSERT INTO items (name) VALUES ('pre-migration row')", (err) => {
-            db.close();
-            if (err) return reject(err);
-            resolve();
-          });
-        });
-      });
-    });
+    const seed = await openDb(dbPath);
+    await runSql(seed, 'CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)');
+    await runSql(seed, "INSERT INTO items (name) VALUES ('pre-migration row')");
+    await closeDb(seed);
+
+    // Hold the exclusive lock for the whole life of the spawned server.
+    locker = await openDb(dbPath);
+    await runSql(locker, 'BEGIN EXCLUSIVE');
 
     server = await spawnServer({ dbPath });
-    const res = await firstSuccessfulGet(server, '/api/items');
-    const rows = await res.json();
-    expect(rows).toHaveLength(1);
-    expect(rows[0].name).toBe('pre-migration row');
-    expect(rows[0].category).toBe('Uncategorized');
+    const accepted = await everAccepted(server.port, server.exited);
+    const code = await server.exited;
+
+    expect(code).toBe(1);
+    expect(server.stderr()).toContain('Fatal:');
+    expect(accepted).toBe(false);
   } finally {
+    if (locker) {
+      await runSql(locker, 'ROLLBACK').catch(() => {});
+      await closeDb(locker);
+    }
     if (server) await server.stop();
     removeTempDir(dir);
   }

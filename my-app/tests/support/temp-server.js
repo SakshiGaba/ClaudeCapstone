@@ -6,7 +6,11 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 
-const SERVER_DIR = path.join(__dirname, '..', '..', 'server');
+// ITEMS_SERVER_DIR is a test-only override: it points the spawned server at a scratch
+// copy of server/index.js (used to check that R15(g) fails on an ungated mutant). When it
+// is set, NODE_PATH points at the repo's node_modules, since the scratch copy has none.
+const SERVER_DIR = process.env.ITEMS_SERVER_DIR || path.join(__dirname, '..', '..', 'server');
+const REPO_NODE_MODULES = path.join(__dirname, '..', '..', 'server', 'node_modules');
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'items-e2e-'));
@@ -31,7 +35,12 @@ async function spawnServer({ dbPath }) {
   const port = await freePort();
   const child = spawn(process.execPath, ['index.js'], {
     cwd: SERVER_DIR,
-    env: { ...process.env, DB_PATH: dbPath, PORT: String(port) },
+    env: {
+      ...process.env,
+      DB_PATH: dbPath,
+      PORT: String(port),
+      ...(process.env.ITEMS_SERVER_DIR ? { NODE_PATH: REPO_NODE_MODULES } : {}),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';
