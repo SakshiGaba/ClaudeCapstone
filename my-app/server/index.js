@@ -69,10 +69,15 @@ app.get('/api/items', (req, res) => {
   if (category !== undefined && typeof category !== 'string') {
     return res.status(400).json({ error: 'Category must be a single string value' });
   }
-  const sql = category !== undefined
+  // Trim the filter (Q5). A blank filter matches the Uncategorized rows, the same
+  // value POST stores for a blank category, rather than returning an empty list.
+  const filterCategory = category !== undefined
+    ? (category.trim() === '' ? 'Uncategorized' : category.trim())
+    : undefined;
+  const sql = filterCategory !== undefined
     ? 'SELECT * FROM items WHERE LOWER(category) = LOWER(?) ORDER BY id DESC'
     : 'SELECT * FROM items ORDER BY id DESC';
-  const params = category !== undefined ? [category] : [];
+  const params = filterCategory !== undefined ? [filterCategory] : [];
   db.all(sql, params, (err, rows) => {
     if (err) {
       console.error('GET /api/items failed:', err.message);
