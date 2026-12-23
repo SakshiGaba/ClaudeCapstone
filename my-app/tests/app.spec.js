@@ -384,3 +384,29 @@ test('R12: GET /api/categories returns one newest-spelling entry per group, sort
   const noMatch = await request.get('/api/categories?category=no-such-category-r12');
   expect(await noMatch.json()).toEqual(list);
 });
+
+// R13: query trim and blank mapping (NFR-4 a, i; FR-3; Q5).
+test('R13: GET /api/items trims the category query and maps blank to Uncategorized', async ({ request }) => {
+  const category = unique('R13Work');
+  const name = unique('R13-Item');
+  const blankName = unique('R13-Blank');
+  await request.post('/api/items', { data: { name, category } });
+  await request.post('/api/items', { data: { name: blankName } }); // no category: Uncategorized
+
+  // A padded query matches the trimmed category's rows.
+  const padded = await request.get(`/api/items?category=${encodeURIComponent(`  ${category}  `)}`);
+  expect(padded.status()).toBe(200);
+  const paddedRows = await padded.json();
+  expect(paddedRows.map((r) => r.name)).toContain(name);
+  expect(paddedRows.every((r) => r.category.toLowerCase() === category.toLowerCase())).toBe(true);
+
+  // A blank or whitespace-only query maps to the Uncategorized rows, not an empty list.
+  for (const q of ['', '%20%20']) {
+    const res = await request.get(`/api/items?category=${q}`);
+    expect(res.status()).toBe(200);
+    const rows = await res.json();
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.category.toLowerCase() === 'uncategorized')).toBe(true);
+    expect(rows.map((r) => r.name)).toContain(blankName);
+  }
+});
