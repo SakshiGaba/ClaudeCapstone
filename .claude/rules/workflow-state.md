@@ -104,7 +104,7 @@ Human approval is required before any scope-defining artifact is written (requir
 
 | Stage | Artifact | Approved by | Confirmation (quoted) |
 |---|---|---|---|
-| 1 | docs/plans/requirements.md | | |
+| 1 | docs/plans/requirements.md (ITEMS-101 revision, 2026-12-23) | Human, answered in the orchestrator's question dialog (Q1-Q4) | "1. Action for docs/plans/requirements.md: REVISE ITEMS-101. Replace the file on this branch (rerun/items-101-e2e). The human has accepted that this overwrites the merged version on this branch." / "2. Whitespace-only category: DEFAULT to Uncategorized (FR-7 as written). Do not switch to reject." / "3. Filter dropdown with case variants: ONE option per category, ignoring case, using the first-seen spelling." / "4. 50-character limit: count AFTER trimming (FR-7 as written)." |
 
 ## Stage 5 task checklist (implementation, one task per /implement run)
 
@@ -183,3 +183,9 @@ before Stage 1, as it should have). To open a genuine PR:
   `origin` (`https://github.com/SakshiGaba/ClaudeCapstone.git`) requires
   credentials not currently available in this environment — flag this to
   the human each time a stage commits, so they can push manually if needed.
+
+## Re-run log (branch rerun/items-101-e2e)
+
+| Stage | Artifact | Status | Commit |
+|---|---|---|---|
+| 1. Requirements (revision 2) | `docs/plans/requirements.md` | ✅ Complete — 4 human answers recorded, artifact rewritten | pending |

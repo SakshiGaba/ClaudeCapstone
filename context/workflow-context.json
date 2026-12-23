@@ -1,14 +1,14 @@
 {
-  "workflowId": "WF-2026-001",
+  "workflowId": "WF-2026-001-RERUN",
   "story": {
     "id": "ITEMS-101",
     "title": "Categorize and Filter Items",
     "source": "docs/plans/ITEMS-101-user-story.docx"
   },
   "appRoot": "my-app",
-  "currentStage": 8,
-  "currentStageName": "PR",
-  "status": "complete",
+  "currentStage": 1,
+  "currentStageName": "Requirements",
+  "status": "stage 1 complete, awaiting Stage 2 architecture",
   "pullRequest": {
     "number": 1,
     "url": "https://github.com/SakshiGaba/ClaudeCapstone/pull/1"
