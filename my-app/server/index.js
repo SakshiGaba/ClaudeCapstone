@@ -87,6 +87,24 @@ app.get('/api/items', (req, res) => {
   });
 });
 
+// Distinct categories for the filter dropdown. Unfiltered and read-only: any
+// query params are ignored. One entry per ASCII-case-insensitive group, labeled
+// with the spelling of the newest (highest-id) item in that group (Q1, Q2).
+app.get('/api/categories', (req, res) => {
+  const sql = `SELECT i.category
+    FROM items i
+    JOIN (SELECT MAX(id) AS max_id FROM items GROUP BY LOWER(category)) m
+      ON i.id = m.max_id
+    ORDER BY LOWER(i.category)`;
+  db.all(sql, [], (err, rows) => {
+    if (err) {
+      console.error('GET /api/categories failed:', err.message);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+    res.json(rows.map((row) => row.category));
+  });
+});
+
 // Add a new item
 app.post('/api/items', (req, res) => {
   const { name, category } = req.body;
