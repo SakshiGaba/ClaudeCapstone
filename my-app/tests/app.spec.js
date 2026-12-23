@@ -378,11 +378,14 @@ test('R12: GET /api/categories returns one newest-spelling entry per group, sort
   const keys = list.map(key);
   expect(keys).toEqual([...keys].sort());
 
-  // Unaffected by a category query param.
+  // Unaffected by a category query param. Other specs write to the shared DB
+  // concurrently, so compare only this test's groups; the full list can change
+  // between requests.
+  const ours = (arr) => arr.filter((s) => key(s) === lower || key(s) === key(otherCat));
   const withParam = await request.get(`/api/categories?category=${encodeURIComponent(lower)}`);
-  expect(await withParam.json()).toEqual(list);
+  expect(ours(await withParam.json())).toEqual(ours(list));
   const noMatch = await request.get('/api/categories?category=no-such-category-r12');
-  expect(await noMatch.json()).toEqual(list);
+  expect(ours(await noMatch.json())).toEqual(ours(list));
 });
 
 // R13: query trim and blank mapping (NFR-4 a, i; FR-3; Q5).
