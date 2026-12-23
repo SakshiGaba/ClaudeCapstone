@@ -141,7 +141,8 @@ test('deleting the last item in an active filtered view keeps the filter and sho
   await page.locator('li', { hasText: name }).locator('button:has-text("Delete")').click();
 
   await expect(page.getByText('No items in this category.')).toBeVisible();
-  await expect(page.locator('#category-filter')).toHaveValue(category);
+  // The option value is the ASCII-lowercased key (R7); the label is the display spelling.
+  await expect(page.locator('#category-filter')).toHaveValue(category.toLowerCase());
 });
 
 // T11: invalid-input specs
@@ -225,7 +226,8 @@ test('adding an item that matches the active filter appears without a manual rel
   await page.click('button:has-text("Add")');
 
   await expect(page.locator('li', { hasText: secondName })).toBeVisible();
-  await expect(page.locator('#category-filter')).toHaveValue(category);
+  // The option value is the ASCII-lowercased key (R7); the label is the display spelling.
+  await expect(page.locator('#category-filter')).toHaveValue(category.toLowerCase());
 });
 
 // FR-8/NFR-3: a row lacking an explicit category (as any row created before
