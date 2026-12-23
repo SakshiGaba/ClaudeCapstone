@@ -1,148 +1,160 @@
 # Architecture: ITEMS-101 — Categorize and Filter Items
 
-**Status:** Proposed and confirmed with human on 2026-09-12
-**Builds on:** `docs/plans/requirements.md` (FR-1..FR-8, NFR-1..NFR-4)
-
-**Revised per Design Review (2026-09-12):** added explicit type-checking to
-input validation (§3, §4 Flow A, §6) per Design Review finding B — see
-`docs/plans/design-review.md`.
+**Status:** Revision 2 (re-run), confirmed with human on 2026-12-23 (answers Q0-Q7, recorded in `.claude/rules/workflow-state.md` Approvals). Not yet reviewed at Stage 3 — see §9.
+**Revision history:** Rev 1 confirmed 2026-09-12 (commit `f13efd2`), revised per Design Review 2026-09-12 (commit `52b152d`). Rev 2 rewrites this document in place as an as-built record plus the gap fixes below. The rev 1 text is preserved in git history.
+**Builds on:** `docs/plans/requirements.md` (revision 2, 2026-12-23; FR-1..FR-8, NFR-1..NFR-4)
 
 ## 1. Overview
 
-This is an **incremental extension** of the existing Items app, not a
-rewrite. The current system is a flat React client, an Express REST API,
-and a single-table SQLite database (`items(id, name)`). This story adds a
-`category` field to that same model end-to-end: client form + filter UI,
-server validation + query support, and a database column + index. No new
-services, frameworks, or infrastructure are introduced — the existing
-three-tier shape (client / server / db) is sufficient for the requirements
-as written.
+The ITEMS-101 category feature is already implemented on branch `rerun/items-101-e2e` (T1-T12 from the first run are ancestors of `HEAD`). This revision records that as-built design and specifies the changes needed to meet requirements revision 2 where the built code falls short:
+
+- the filter dropdown must show exactly one option per case-insensitive category, sourced from all items rather than only the currently filtered set (new read-only endpoint `GET /api/categories`);
+- the dropdown's "All" option must not collide with a category literally named `All`;
+- `GET /api/items` must trim its `category` query value after the type check;
+- the 50-character limit counts Unicode code points, not UTF-16 units;
+- the server must not accept requests before the schema migration has completed.
+
+No new frameworks, services, or dependencies are introduced. The database schema is unchanged from the as-built state. Case-insensitive matching is ASCII-only on both server and client (a documented known limitation, see §8).
 
 ## 2. Component Diagram
 
 ```
-┌─────────────────────────────┐        ┌──────────────────────────────┐        ┌───────────────────────┐
-│   React Client (client/)    │        │   Express Server (server/)   │        │  SQLite (server/db/)  │
-│                              │        │                              │        │                        │
-│  App.js                     │  HTTP  │  index.js                    │  SQL   │  items table           │
-│  - item list + add form      │◄──────►│  - GET  /api/health           │◄──────►│  id  INTEGER PK        │
-│  - category input (new)      │        │  - GET  /api/items            │        │  name TEXT NOT NULL    │
-│  - category filter (new)     │        │      ?category=<optional>     │        │  category TEXT (new)   │
-│  - empty-state view (new)    │        │  - POST /api/items             │        │    NOT NULL            │
-│                              │        │      { name, category? }       │        │    DEFAULT             │
-│                              │        │  - DELETE /api/items/:id       │        │    'Uncategorized'     │
-│                              │        │  + startup migration check     │        │  + expression index on │
-│                              │        │  + category validation/default │        │    LOWER(category)     │
-└─────────────────────────────┘        └──────────────────────────────┘        └───────────────────────┘
+  React client (client/src/App.js)              Express server (server/index.js)                 SQLite (server/db/app.db)
+  ------------------------------                ---------------------------------                ------------------------------
+  add form: name, category (text)  --POST-->    POST /api/items {name, category?}     --SQL-->   items (id, name,
+                                                  type-check -> trim -> default ->                 category TEXT NOT NULL
+  filter select                                    length (code points) -> INSERT                 DEFAULT 'Uncategorized')
+    value ""      = All (client-only)                                                              
+    value <key>   = ASCII-lowercased category  GET  /api/items?category=<v>           --SQL-->   idx_items_category_lower
+                                                  type-check -> trim -> LOWER match               ON items (LOWER(category))
+  dropdown options <-- GET /api/categories --  GET  /api/categories (NEW, read-only) --SQL-->   
+    (+ union with active filter)                  one row per ASCII-case group,                 
+                                                  label = oldest item's spelling                
+  delete button    --DELETE-->                  DELETE /api/items/:id (unchanged)                
+                                                                                                 
+  empty-state message                           startup: migrate, THEN app.listen()  (gated)  
+                                                  fail-fast exit on migration error
 ```
 
 ## 3. Components and Responsibilities
 
 | Component | Responsibility | What changes for this story |
 |---|---|---|
-| `client/src/App.js` | Renders item list, add-item form, drives all UI state | Add a `category` text input to the add form; add a category filter control (dropdown/select) driven by distinct categories currently in view; re-fetch or update state after add/delete so the filtered view stays live (FR-4); render an explicit empty-state message when the filtered list is empty (FR-5) instead of the current generic "no items yet" text |
-| `server/index.js` | Express routes, request validation, SQL access | `POST /api/items`: reject non-string `name`/`category` (arrays, numbers, objects, `null`) with `400` *before* any `.trim()` call (Design Review finding B), then trim, default to `Uncategorized` if blank/whitespace-only, reject if >50 chars after trim (FR-1, FR-7); `GET /api/items`: accept optional `category` query param, reject a non-string value (e.g. a repeated `?category=` producing an array) with `400`, filter case-insensitively otherwise (FR-3, NFR-2); add a startup migration routine (see §5) |
-| `server/db/app.db` (SQLite) | Persistent storage | New `category` column with a `NOT NULL DEFAULT 'Uncategorized'` constraint (FR-8); new expression index for case-insensitive lookups (NFR-1) |
-| `tests/app.spec.js` (Playwright) | End-to-end verification | New specs for: add with category, add without category (defaults), filter by category, filter with zero matches (empty state), delete under an active filter, validation rejection for overlong category (NFR-4) — built in Stage 5/7, not this stage |
+| `client/src/App.js` | Renders the add form, filter select, item list, and empty state; holds filter state | **As built (T4-T7):** category text input on the add form; filter select; empty state (FR-5); delete under filter (FR-6, no extra code). **Rev 2 changes:** (1) dropdown options come from `GET /api/categories`, plus the active filter's category if it is no longer in that list (so the select stays on it at zero items, per FR-5); (2) the "All" option has value `""`, and `loadItems` omits the `category` param when the filter value is empty; (3) option values are ASCII-lowercased keys and option labels are the display spelling (Flow C); (4) the dedupe/match key is computed with an ASCII-only fold, never `String.prototype.toLowerCase()`; (5) after any successful add or delete, refresh both the category list and the items under the current filter. |
+| `server/index.js` | Express routes, request validation, SQL access, startup migration | **As built:** `POST /api/items` type-checks `name` and `category` before any `.trim()`, trims, defaults blank to `Uncategorized`, rejects over-length (FR-1, FR-7); `GET /api/items` type-checks `category` and matches with `LOWER(category) = LOWER(?)`; `PRAGMA`-guarded `ALTER TABLE` and `CREATE INDEX IF NOT EXISTS` at startup. **Rev 2 changes:** (1) length check counts code points (`[...trimmed].length > 50`), per Q6; (2) `GET /api/items` trims the `category` value after the type check, per Q5 (a blank result maps to `Uncategorized`, see Flow B); (3) new `GET /api/categories` (Flow C), per Q1/Q2; (4) `app.listen()` is called only after the migration callbacks complete successfully, and any migration error still exits the process with status 1, per Q7. |
+| `server/db/app.db` (SQLite) | Persistent storage | **As built, unchanged in rev 2:** `category TEXT NOT NULL DEFAULT 'Uncategorized'` (FR-8) and `idx_items_category_lower` on `LOWER(category)` (NFR-1). No `category_key` column (Q3). |
+| `tests/app.spec.js` (Playwright) | End-to-end verification | **As built:** specs for add with/without category, whitespace-only default, filter, zero-match empty state, delete under filter, over-length rejection, non-string 400s, case-insensitive filter, live add under filter, and pre-existing-row backfill. **Rev 2 additions required (NFR-4 "all new/changed behavior"):** see §7. Written in Stage 5/7, not in this stage. |
 
-No new components are introduced. `client/package.json`'s existing `proxy`
-setting already routes `/api/*` to the Express server in development, so no
-new plumbing is needed there.
+No new components are introduced. The only new surface is one read-only endpoint (`GET /api/categories`). `client/package.json`'s existing `proxy` setting already routes `/api/*` to Express in development.
 
 ## 4. Data Flow
 
 ### Flow A — Add an item with a category
-1. User types a name and (optionally) a category in the client form, submits.
-2. Client `POST /api/items` with `{ name, category }` (category may be
-   omitted or empty).
-3. **Server validates type first (Design Review finding B):** if `name` is
-   present but not a string, or `category` is present but not a string,
-   respond `400` immediately — do not call `.trim()` on a non-string value
-   (which would throw and surface as an uncaught 500). `category` being
-   `undefined`/absent is not a type error; it proceeds to step 4.
-4. Server trims `name` (existing behavior, unchanged) and `category`.
-5. If trimmed `category` is empty → server stores `"Uncategorized"` (FR-1).
-6. If trimmed `category` is non-empty and ≤50 chars → server stores it
-   as-typed (preserving casing per FR-2).
-7. If trimmed `category` is non-empty and >50 chars → server responds
-   `400` with a validation message (FR-7); client shows the error, does not
-   clear the form.
-8. On success, server responds `201` with the created row (id, name,
-   category). Client clears the form and re-fetches (or optimistically
-   inserts) so the item appears immediately — including if it matches the
-   currently active filter (FR-4).
+
+1. User enters a name and optionally a category, then submits. Client sends `POST /api/items` with `{ name, category }`. An empty category input is sent as `""`.
+2. **Server type-checks first:** if `name` is not a string, respond `400` ("Name is required"). If `category` is present and not a string, respond `400`. An absent `category` (`undefined`) is not a type error.
+3. Server trims `name` and rejects it with `400` if empty after trim (existing behavior).
+4. Server trims `category` (absent is treated as `""`).
+5. **Length (rev 2, Q6):** if `[...trimmedCategory].length > 50` (code points, after trim), respond `400` with a validation message (FR-7). Client shows the error and does not clear the form.
+6. If `trimmedCategory` is empty, store `"Uncategorized"` (FR-1, FR-7 — whitespace-only is not an error).
+7. Otherwise store `trimmedCategory` as typed (casing preserved, FR-2).
+8. On success, respond `201` with `{ id, name, category }`. Client clears the form, then refreshes the category list and the items under the current filter, so the new item appears immediately if it matches the active filter (FR-4).
 
 ### Flow B — Filter the list by category
-1. User selects a category from the filter control (populated from the
-   categories currently present in the loaded item set).
-2. Client issues `GET /api/items?category=<value>`.
-3. Server runs `SELECT * FROM items WHERE LOWER(category) = LOWER(?) ORDER BY id DESC`
-   with the expression index from §5 keeping this fast at scale (NFR-1).
-4. If zero rows match, client renders the empty-state message and **keeps
-   the filter selection as-is** (FR-5) — it does not auto-reset to "All".
-5. Selecting "All" (or an equivalent client-side sentinel) simply omits the
-   `category` query param, returning the unfiltered list (FR-3).
 
-### Flow C — Delete an item while a filter is active
-1. User clicks Delete on a visible (filtered) row.
-2. Client `DELETE /api/items/:id` (unchanged endpoint/behavior).
-3. On success, client re-fetches under the **current filter** — if that
-   was the last item in the active category, the result is the Flow B
-   zero-match case, i.e. empty state, filter unchanged (FR-6, FR-5).
+1. The filter select holds a value: `""` for All, or an ASCII-lowercased category key (Flow C).
+2. `loadItems` issues `GET /api/items?category=<encodeURIComponent(value)>` when the value is non-empty, and `GET /api/items` otherwise. The client never sends the literal sentinel string `All`.
+3. **Server:** if `category` is present and not a string, respond `400` (repeated query param). Otherwise trim it (**rev 2, Q5**). If the trimmed value is empty, match as `Uncategorized` (the same normalization applied on write; this is an architecture decision, see §8 item 2). Then run:
+   `SELECT * FROM items WHERE LOWER(category) = LOWER(?) ORDER BY id DESC`
+   which uses `idx_items_category_lower`. The server never special-cases any specific string value (so a category literally named `All` is filterable).
+4. If zero rows match, the client renders the empty-state message and keeps the filter value unchanged (FR-5).
+5. The All option (`""`) omits the param and returns the unfiltered list (FR-3).
+
+### Flow C — Populate the filter dropdown (new in rev 2)
+
+1. On initial load, and after each successful add or delete, the client calls `GET /api/categories`.
+2. **Server** returns one entry per ASCII-case-insensitive category group, labeled with the category spelling of the lowest-`id` (oldest) item in that group (Q1, Q2):
+   ```sql
+   SELECT i.category
+   FROM items i
+   JOIN (SELECT MIN(id) AS min_id FROM items GROUP BY LOWER(category)) m
+     ON i.id = m.min_id
+   ORDER BY LOWER(i.category)
+   ```
+   Response: a JSON array of strings, e.g. `["Home", "Work"]`. The response covers all items regardless of any active filter.
+3. **Client builds options:**
+   - First, the fixed option `All` with value `""`.
+   - Then one option per returned category: **value** = `asciiKey(category)`, **label** = the returned category spelling.
+   - `asciiKey(s)` = `s.replace(/[A-Z]/g, c => c.toLowerCase())`. It folds only ASCII letters, matching SQLite `LOWER()` (Q3). `toLowerCase()` must not be used here.
+   - **Union with the active filter (carried from rev 1 / T6):** if the filter value is non-empty and no option has that value, add an option for it, labeled with the last-known display spelling. This keeps the select on the selected category when that category has zero items (FR-5). The client therefore keeps a `filterLabel` alongside the filter value.
+4. Because option values are keys, not spellings, the selection survives the label changing (for example, when the oldest item in a group is deleted and the label moves from `Work` to `work`).
+5. Selecting an option sends its key, e.g. `?category=work`. The server match is case-insensitive, so the result is the same as sending the label.
+
+### Flow D — Delete an item while a filter is active
+
+1. User clicks Delete on a visible (filtered) row. Client sends `DELETE /api/items/:id` (unchanged endpoint and behavior).
+2. On success, the client refreshes the category list (Flow C) and the items under the current filter (Flow B). If the deleted item was the last one in the active category, the result is the Flow B zero-match case: empty state, filter unchanged (FR-5, FR-6). The option for the now-empty category stays in the dropdown while it is selected, via the union in Flow C step 3.
 
 ## 5. Data Model / Schema Changes
 
+No schema change in rev 2. The as-built DDL, executed at startup in this order:
+
 ```sql
--- Startup migration (see rationale in §6): run once, guarded by a check.
--- PRAGMA table_info(items) is inspected first; only ALTER if 'category'
--- is not already a column, so this is safe to run on every server start.
+-- 1. Base table (existing, unchanged):
+CREATE TABLE IF NOT EXISTS items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL
+);
+
+-- 2. Guarded by PRAGMA table_info(items): run only if 'category' is absent.
 ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized';
 
--- Expression index for fast case-insensitive filtering (NFR-1).
+-- 3. Expression index for case-insensitive lookups (NFR-1). Run after step 2.
 CREATE INDEX IF NOT EXISTS idx_items_category_lower ON items (LOWER(category));
 ```
 
-Existing rows are backfilled automatically by the `DEFAULT` clause the
-moment the column is added — no separate backfill script (FR-8).
+Existing rows are backfilled by the `DEFAULT` clause when the column is added (FR-8).
+
+**Startup sequencing (rev 2, Q7):** `app.listen()` is called only after steps 1-3 have completed. Any error in steps 1-3 logs `Fatal: ...` and calls `process.exit(1)`, as built. Until listen is called, no request can reach a route that depends on the `category` column.
 
 ## 6. Technology Choices
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| Migration strategy | **Runtime auto-migration at server startup** (check `PRAGMA table_info(items)` for `category`; `ALTER TABLE` if missing) | Confirmed with human. No migration framework exists in this codebase today (schema is created inline via `CREATE TABLE IF NOT EXISTS`); introducing one (e.g. `knex`/`umzug`) for a single-column addition on a single-table SQLite app would be disproportionate. A guarded, idempotent startup check matches the app's existing style and requires no new dependency. |
-| Case-insensitive matching | **SQLite expression index** `CREATE INDEX ... ON items(LOWER(category))`, queries use `WHERE LOWER(category) = LOWER(?)` | Confirmed with human. Keeps the *stored* value's original casing (FR-2's display requirement) while making case-insensitive lookups index-backed rather than a full table scan, satisfying NFR-1 without adding a normalized shadow column (which would need to be kept in sync on every write). |
-| Validation location | Server-side only, in `server/index.js` (same file/pattern as existing `name` validation) | NFR-2 explicitly requires server-side enforcement; the existing `name` validation already lives here, so this follows the established pattern rather than introducing a separate validation layer/library. |
-| Filter transport | Query parameter on the existing `GET /api/items` endpoint, not a new endpoint | Keeps the API surface minimal; a query param is the conventional REST approach for optional filtering and requires no client-side routing changes. |
-| Input type-checking | **Explicit `typeof === 'string'` guard** on `name`/`category` (body) and `category` (query param), returning `400` before any `.trim()`/comparison, rather than relying on truthiness checks alone | Added per Design Review (finding B). The existing `name` validation (`!name \|\| !name.trim()`) throws on a non-string (e.g. `req.query.category` becomes an array for a repeated query param); NFR-4 requires invalid-input coverage, so this must fail cleanly with `400`, not a `500`. |
+| Migration strategy | Runtime auto-migration at startup, guarded by `PRAGMA table_info`; **listen gated on migration completion; fail-fast on error** (Q7) | Rev 1 confirmed the runtime approach (no migration framework exists; a framework would be disproportionate for one column). Gating listen removes the early-request race in the as-built code. Fail-fast matches the Design Review default (rev 1 §2). |
+| Case-insensitive matching | SQLite expression index on `LOWER(category)`, queries use `LOWER(?)`; **ASCII-only folding** on server and client; no `category_key` column (Q3) | Keeps stored casing for display (FR-2) and makes filtering index-backed (NFR-1) without a shadow column that must be kept in sync. ASCII-only is a known limitation (§8 item 1). |
+| Dropdown option source | New read-only endpoint `GET /api/categories` (Q1), returning distinct categories across all items | The dropdown must list all categories (FR-3), not just those in the filtered list. Loading every row to build the dropdown would be wasteful at 10k items. This supersedes the rev 1 "no new endpoint" choice for filter transport only: items are still filtered by the query param on `GET /api/items`. |
+| Category label | Spelling of the lowest-`id` item in each case-insensitive group (Q2) | Stable: the label does not change as newer items are added or deleted. |
+| Dropdown option value | ASCII-lowercased key (decision within Q2/Q3; see §8 item 3) | Keeps the selection valid when the group's display label changes; the server's case-insensitive match makes key and label equivalent for filtering. |
+| "All" sentinel | Client-only empty value `""` (Q4); the server never special-cases any string value | Lets any category string, including `All`, be selected and filtered. |
+| Input type-checking | Explicit `typeof === 'string'` guard on `name`/`category` (body) and `category` (query), `400` before any `.trim()` or comparison (rev 1 Design Review finding B) | Prevents uncaught-exception `500`s on malformed input, required for NFR-4 invalid-input coverage. |
+| Query-value trimming | `GET /api/items` trims `category` after the type check (Q5) | Makes the query consistent with values normalized on write. |
+| Length unit | Unicode code points, `[...s].length` (Q6) | Matches the user's sense of "characters" better than UTF-16 units, which double-count characters outside the Basic Multilingual Plane. Grapheme clusters are not counted (§8 item 4). |
+| Validation location | Server-side only, in `server/index.js` (rev 1; NFR-2) | Follows the existing `name` validation pattern; no separate validation library. |
 
 ## 7. Non-Functional Considerations
 
 | NFR | How this design satisfies it |
 |---|---|
-| NFR-1 (200ms / 10k items) | Expression index on `LOWER(category)` avoids full-table scans on filtered `GET /api/items` calls. |
-| NFR-2 (server-side enforcement) | Filtering and validation both live in `server/index.js`'s request handlers, not just the client; a direct `curl` to the API with `?category=` will be correctly filtered regardless of what the UI does. |
-| NFR-3 (backward compatibility) | The `ALTER TABLE ... DEFAULT 'Uncategorized'` migration backfills existing rows in place; no existing data or endpoint contract is broken. |
-| NFR-4 (test coverage) | §3 lists the specific new Playwright specs required; this is planned for Stage 5/7, not written here. |
+| NFR-1 (200ms / 10k items, `GET /api/items`) | `idx_items_category_lower` serves `WHERE LOWER(category) = LOWER(?)`. **Not yet measured for the new endpoint:** `GET /api/categories` uses `GROUP BY LOWER(category)` and a `MIN(id)` join. The expression index can serve the grouping, but SQLite may not use it for `MIN(id)` per group. It is outside NFR-1's stated scope, but the T12 load measurement should include it. Expected to be well within 200ms at 10k rows, not verified. |
+| NFR-2 (server-side enforcement) | Type-checking, trimming, validation, and filtering all live in `server/index.js`. `GET /api/items?category=` returns correctly filtered results for direct API calls, including trimmed values. The dropdown is UI only. |
+| NFR-3 (backward compatibility) | `ALTER TABLE ... DEFAULT 'Uncategorized'` backfills existing rows. Existing endpoint contracts are unchanged. Two additive or edge-case changes: `GET /api/categories` is new, and `GET` now trims its value (a query with surrounding whitespace previously matched nothing, so no working client is affected). |
+| NFR-4 (test coverage) | The enumerated NFR-4 cases are covered by the as-built specs. Rev 2 adds Playwright cases for behavior not in the enumerated list: (a) `GET` with surrounding whitespace on `category` is trimmed; (b) `GET /api/categories` returns one entry per case-insensitive group, labeled with the oldest item's spelling; (c) the dropdown after add and after delete while a filter is active, including a zero-item selected category; (d) a category literally named `All` is selectable and filters correctly; (e) the empty-value All option; (f) code-point length: 50 emoji (100 UTF-16 units) are accepted, 51 are rejected. These are written in Stage 5/7. |
 
 ## 8. Risks / Open Questions for Design Review
 
-- **Carried-forward from Stage 1:** the source story's literal AC #7 wants
-  whitespace-only categories *rejected*, while `requirements.md` FR-1/FR-7
-  (as confirmed by the human) treat them as *omitted* → default to
-  `Uncategorized`. This architecture builds to FR-7 as written. Flagging
-  again here so Design Review and Code Review don't independently rediscover
-  it as if it were new.
-- **Startup migration on every boot:** the `ALTER TABLE` check runs on every
-  server start (guarded to be a no-op after the first successful run). This
-  is safe for a single-instance dev/small-scale deployment but would need
-  a proper migration runner (with a schema-version table) if this app ever
-  runs with multiple server instances starting concurrently against the
-  same DB file — worth a Design Review sanity check.
-- **No explicit uniqueness/normalization storage:** two items with
-  categories `"Work"` and `"work "` (trailing space) are intentionally
-  treated as the same category per FR-2, but nothing prevents the *same*
-  logical category from being displayed with inconsistent casing across
-  different items (e.g. one item shows "Work", another "work"). This is
-  acceptable per requirements (out-of-scope: category CRUD/normalization),
-  but worth confirming Design Review agrees this UX inconsistency is
-  acceptable rather than something Code Review should flag as a bug.
+1. **Requirements gap: FR-2 is not fully met for non-ASCII letters.** FR-2 requires case-insensitive comparison. Under the Q3 decision, `"Ärger"` and `"ärger"` are different categories on both server and client, and show as two dropdown options. Human-confirmed as a known limitation. It must appear in the PR's Known Limitations and is recorded here because it does not satisfy FR-2 literally for non-ASCII input.
+2. **Unspecified case: blank `category` query value.** Requirements do not say what `GET /api/items?category=` (or a whitespace-only value) means. This design maps it to `Uncategorized`, which mirrors the write-side default. This is an architecture decision not covered by Q0-Q7. Stage 3 should confirm it. The alternative is returning an empty list.
+3. **Option value vs. label split.** Dropdown values are ASCII-lowercased keys, and labels are the display spelling (Flow C). This follows from Q2 and Q3 but was not an explicit answer. Stage 3 should confirm.
+4. **Code points are not graphemes.** A user-perceived character made of several code points (combining marks, some emoji sequences) counts as more than one under Q6. Accepted as the chosen unit; limitation to document.
+5. **Unverified performance of `GET /api/categories`.** See NFR-1 above. Measure in the T12 load test before claiming the 200ms budget covers it.
+6. **Dropdown staleness.** The client refreshes categories only on load and after its own add or delete. A category added in another browser session appears on the next page load. Acceptable for this single-user app scope.
+7. **Single-instance migration assumption** (carried from rev 1 §8). Startup migration assumes one server instance. Unchanged by rev 2.
+8. **Stage 1 carried-forward whitespace conflict: resolved, not reopened.** Story AC #7 (reject whitespace-only) is superseded by requirements Q5 and FR-7 (default to `Uncategorized`). Binding per Design Review 2026-09-12 and reconfirmed in the 2026-12-23 requirements revision. Code Review should treat it as settled.
+
+## 9. Design Review Linkage
+
+- **Rev 1 Design Review (2026-09-12, `docs/plans/design-review.md`, approved as revised).** Must-address items are incorporated: input type-checking (§3, §4 Flow A, §6) and the whitespace-only decision (§8 item 8). Deferred items map as follows: migration-failure behavior is now the explicit Q7 decision (listen gated, fail-fast on error, §5); NFR-1 load-test planning is T12 in `docs/plans/impl-plan.md`; the "All" sentinel note is now the Q4 decision (client-only empty value, §3, §4 Flow B, §6), which keeps the Design Review requirement that the server never special-cases any string.
+- **Rev 2 is not yet reviewed at Stage 3.** Stage 3 should review at least: §4 Flow C (option values, labels, and the active-filter union), §6 (the decisions marked as not explicit answers), and §8 items 1-5.
+- **Impl plan is stale for rev 2.** `docs/plans/impl-plan.md` was written against rev 1. It does not cover `GET /api/categories`, the option value/label split, the `GET` trim, the code-point length rule, or listen gating. It must be updated at Stage 4 before any further Stage 5 work.
+- **Built code vs. rev 2.** The built code currently differs from rev 2 in: the dropdown option source and dedupe (case-sensitive, from the filtered list); the "All" sentinel value; the `GET` trim; the length unit (UTF-16 `.length`); and listen gating. These are the implementation deltas for Stage 5.

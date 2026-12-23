@@ -6,9 +6,9 @@
     "source": "docs/plans/ITEMS-101-user-story.docx"
   },
   "appRoot": "my-app",
-  "currentStage": 1,
-  "currentStageName": "Requirements",
-  "status": "stage 1 complete, awaiting Stage 2 architecture",
+  "currentStage": 2,
+  "currentStageName": "Architecture",
+  "status": "stage 2 complete, awaiting Stage 3 design review",
   "pullRequest": {
     "number": 1,
     "url": "https://github.com/SakshiGaba/ClaudeCapstone/pull/1"
