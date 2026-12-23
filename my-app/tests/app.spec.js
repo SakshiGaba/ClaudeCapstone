@@ -415,15 +415,33 @@ test('R13: GET /api/items trims the category query and maps blank to Uncategoriz
 });
 
 // R14: code-point length limit (NFR-4 f; FR-7; Q6). 50 emoji are 100 UTF-16 units but 50 code points.
-test('R14: a 50-emoji category is accepted (201) and a 51-emoji category is rejected (400)', async ({ request }) => {
-  const fifty = '\u{1F600}'.repeat(50);
-  const fiftyOne = '\u{1F600}'.repeat(51);
+// Runs against its own server on a temp DB (DB_PATH), not the shared webServer or app.db.
+test('R14: a 50-emoji category is accepted (201) and a 51-emoji category is rejected (400)', async () => {
+  const { makeTempDir, removeTempDir, spawnServer, firstSuccessfulGet } = require('./support/temp-server');
+  const path = require('path');
+  const dir = makeTempDir();
+  const server = await spawnServer({ dbPath: path.join(dir, 'r14.db') });
+  try {
+    await firstSuccessfulGet(server, '/api/health');
+    const post = (body) =>
+      fetch(`${server.baseURL}/api/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
 
-  const ok = await request.post('/api/items', { data: { name: unique('R14-50'), category: fifty } });
-  expect(ok.status()).toBe(201);
-  expect((await ok.json()).category).toBe(fifty);
+    const fifty = '\u{1F600}'.repeat(50);
+    const fiftyOne = '\u{1F600}'.repeat(51);
 
-  const tooLong = await request.post('/api/items', { data: { name: unique('R14-51'), category: fiftyOne } });
-  expect(tooLong.status()).toBe(400);
-  expect((await tooLong.json()).error).toMatch(/50 characters/i);
+    const ok = await post({ name: unique('R14-50'), category: fifty });
+    expect(ok.status).toBe(201);
+    expect((await ok.json()).category).toBe(fifty);
+
+    const tooLong = await post({ name: unique('R14-51'), category: fiftyOne });
+    expect(tooLong.status).toBe(400);
+    expect((await tooLong.json()).error).toMatch(/50 characters/i);
+  } finally {
+    await server.stop();
+    removeTempDir(dir);
+  }
 });
