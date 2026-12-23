@@ -95,7 +95,8 @@ app.post('/api/items', (req, res) => {
     return res.status(400).json({ error: 'Name is required' });
   }
   const trimmedCategory = category !== undefined ? category.trim() : '';
-  if (trimmedCategory.length > 50) {
+  // Count code points, not UTF-16 units, so emoji count as one character (FR-7, Q6).
+  if ([...trimmedCategory].length > 50) {
     return res.status(400).json({ error: 'Category must be 50 characters or fewer' });
   }
   const finalCategory = trimmedCategory === '' ? 'Uncategorized' : trimmedCategory;
