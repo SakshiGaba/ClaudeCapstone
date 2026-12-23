@@ -226,3 +226,9 @@ before Stage 1, as it should have). To open a genuine PR:
 | R14 code-point length spec | ✅ Done | `54c76bc` | 23/23 |
 
 **Stage 5 status:** complete for R1-R16. Open for Stage 8: the R12 check was narrowed to remove a race (weakened); the stale-response guard was not checked against pre-R8 code; the FR-8 spec and R10-R13 still write to the real app.db; the R15 listen-gate test is the accepted weaker Q5 form.
+
+## Stage 7 re-run (verification) — complete
+
+| Stage | Artifact | Status | Commit |
+|---|---|---|---|
+| 7. Verification (re-run) | `docs/plans/verification-report.md` | ✅ Complete — 30/30 suite (2 runs), 3 gap tests added, I-1 to I-4 fixed, approved PR inputs | `0dab1b8` |
