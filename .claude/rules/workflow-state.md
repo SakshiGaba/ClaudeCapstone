@@ -11,13 +11,13 @@
 
 | Stage | Artifact | Status | Commit |
 |---|---|---|---|
-| 1. Requirements | `my-app/requirements.md` | ✅ Complete — clarified & committed | `1e87fcb` |
-| 2. Architecture | `my-app/architecture.md` | ✅ Complete — confirmed, committed, revised per Design Review | `f13efd2`, revised `52b152d` |
-| 3. Design Review | `my-app/design-review.md` | ✅ Complete — reviewed & agreed & committed | `52b152d` |
-| 4. Implementation Planning | `my-app/impl-plan.md` | ✅ Complete — confirmed & committed | `ada9a6d` |
+| 1. Requirements | `docs/plans/requirements.md` | ✅ Complete — clarified & committed | `1e87fcb` |
+| 2. Architecture | `docs/plans/architecture.md` | ✅ Complete — confirmed, committed, revised per Design Review | `f13efd2`, revised `52b152d` |
+| 3. Design Review | `docs/plans/design-review.md` | ✅ Complete — reviewed & agreed & committed | `52b152d` |
+| 4. Implementation Planning | `docs/plans/impl-plan.md` | ✅ Complete — confirmed & committed | `ada9a6d` |
 | 5. Implementation | (source diffs) | ✅ Complete — T1-T12 all done | `48108be` (T1), `37a9b0d` (T2), `0227677` (T3), `064dac1` (T4), `4aa9362` (T5), `bbcf503` (T6), `3280893` (T7), `7a8a500` (T8), `c2a1cb7` (T9), `e5253d8` (T10), `e85a4f2` (T11), `9565b9c` (T12) |
-| 6. Code Review | `my-app/code-review.md` | ✅ Complete — reviewed, 2 must-fix items agreed & fixed, committed | `64e4948` (fix), `764bc4d` (code-review.md) |
-| 7. Verification | `my-app/verification-report.md` | ✅ Complete — 13 full-suite runs total across 2 passes, 3 traceability-gap tests added, flake mitigated, README.md gap found+fixed+independently reverified | `e2bd89a` (tests+config), `5facad8` (report v1 + DoD), `7936392`/`1bbef7d` (out-of-band README.md fix + `/verify` command update — confirmed authorized by human), `2bfad80` (fresh re-run, report v2) |
+| 6. Code Review | `docs/plans/code-review.md` | ✅ Complete — reviewed, 2 must-fix items agreed & fixed, committed | `64e4948` (fix), `764bc4d` (code-review.md) |
+| 7. Verification | `docs/plans/verification-report.md` | ✅ Complete — 13 full-suite runs total across 2 passes, 3 traceability-gap tests added, flake mitigated, README.md gap found+fixed+independently reverified | `e2bd89a` (tests+config), `5facad8` (report v1 + DoD), `7936392`/`1bbef7d` (out-of-band README.md fix + `/verify` command update — confirmed authorized by human), `2bfad80` (fresh re-run, report v2) |
 | 8. PR | [PR #1](https://github.com/SakshiGaba/ClaudeCapstone/pull/1) | ✅ Complete — open, mergeable_state: clean | `1da0c72` (feature branch), retroactive reset `7be2d4f` (main) |
 
 ## Open items carried forward
@@ -39,7 +39,7 @@
   shared SQLite file, not a defect in any T1-T12/verification code. Agreed
   with human: added `retries: 1` to `playwright.config.js` (commit
   `e2bd89a`) as a low-risk mitigation. 3 clean 16/16 runs confirmed since.
-  No longer open — see `my-app/verification-report.md` §1 for full detail.
+  No longer open — see `docs/plans/verification-report.md` §1 for full detail.
 
 - **T5 filter-dropdown option-list quirk — resolved at T6 (2026-09-12):**
   T5's `filterOptions` was derived only from currently-loaded `items`. When
@@ -56,7 +56,7 @@
 - **Whitespace-only category conflict (found on Stage 1 re-run, 2026-09-12):**
   the source story's AC #7 says a whitespace-only category should be
   **rejected** with a validation message (same treatment as >50 chars), but
-  the committed `my-app/requirements.md` FR-7 says whitespace-only is treated
+  the committed `docs/plans/requirements.md` FR-7 says whitespace-only is treated
   as "no category provided" and silently **defaults to `Uncategorized`**
   (per FR-1). These are contradictory for the same input
   (`category: "   "`). Requirements were left as committed (FR-1/FR-7 stand:
@@ -69,7 +69,7 @@
   Review risk, so it's now tracked in two places by design — not lost.
   **Resolved at Stage 3 (2026-09-12):** re-confirmed with human as a
   binding decision, not just a note for later — FR-7 stands
-  (whitespace-only → `Uncategorized`). See `my-app/design-review.md` §2/§3.
+  (whitespace-only → `Uncategorized`). See `docs/plans/design-review.md` §2/§3.
   Implementation and Code Review should treat this as settled.
 
 - **Design Review must-address items resolved into `architecture.md`
@@ -77,7 +77,7 @@
   (body) and non-string `category` (query param) must be rejected with
   `400` before any `.trim()`/comparison, to avoid uncaught-exception `500`s
   on malformed input (ties to NFR-4). See `architecture.md` §3/§4/§6 and
-  `my-app/design-review.md` §2 finding.
+  `docs/plans/design-review.md` §2 finding.
 
 - **Design Review should-note items — planned into `impl-plan.md` at Stage 4
   (2026-09-12), no longer just carried notes:**
@@ -96,61 +96,15 @@
   order once T1 is done) → T4 → T5 → T6 → T7 (client, strictly sequential)
   → T8, T9, T10, T11 (Playwright specs, each gated on its feature task) →
   T12 (load-test, gated on T1+T3, blocks Stage 8). Full detail, file
-  paths, and acceptance criteria in `my-app/impl-plan.md` §2-3.
+  paths, and acceptance criteria in `docs/plans/impl-plan.md` §2-3.
 
-## Enforcement — final status (2026-09-12)
+## Approvals
 
-A `PreToolUse` hook (`.claude/hooks/check-stage-approval.sh`, registered in
-`.claude/settings.json`) was built to make stage approval a technical gate,
-not just an instruction, for the 5 scope-defining artifacts
-(`requirements.md`, `architecture.md`, `design-review.md`, `impl-plan.md`,
-`code-review.md`). **Investigation across Stages 1-4 concluded it does not
-actually fire in this human's `claude` CLI environment (Windows/MSYS2),
-in any permission mode.** Summary of the investigation, in order:
+Human approval is required before any scope-defining artifact is written (requirements, architecture, design review, plan, code review, verification report). There is no approval hook in this repo; approval is enforced by the agent procedure and by human review before commit.
 
-1. Hook script logic itself: verified correct via 6+ direct manual
-   invocations — blocks with no marker, allows-and-consumes with a valid
-   marker, re-blocks after consumption, passes through non-gated
-   files/tools untouched.
-2. First real bug found and fixed: the original script shelled out to
-   `python3` for JSON parsing with the failure silently swallowed. On this
-   machine `python3` is a non-functional Windows Store alias stub, so
-   parsing failed, and the script incorrectly **failed open** (allowed the
-   write) instead of closed. Fixed by trying `node` first (this is a
-   Node.js project), then `python3`/`python`, and failing **closed**
-   (block, exit 2) if none work. Verified with a deliberately-empty-PATH
-   test that this now correctly blocks.
-3. Even after that fix, markers were still not being consumed on real
-   Write/Edit calls in live sessions (Stages 3 and 4). Ruled out via
-   `/hooks`: the hook **is** correctly registered (event `PreToolUse`,
-   matcher `Write|Edit`, correct command, sourced from
-   `.claude/settings.json`).
-4. Ruled out "auto mode" (a Claude Code permission mode) short-circuiting
-   the hook's decision: switched explicitly to **manual mode** and
-   deliberately attempted an unapproved edit to `architecture.md`. It
-   still succeeded, with **zero** hook output of any kind (not even a
-   swallowed error) — meaning the hook is not being invoked by Claude
-   Code's runtime at all in this session, in any mode, not that it's being
-   invoked and its decision overridden.
-
-**Conclusion:** this is a platform-level gap in this specific Claude Code
-installation — plausibly a Windows/MSYS2 subprocess-spawning issue when
-Claude Code's own runtime (not the human) tries to invoke the hook command
-— not something fixable by any change to this repository. Recommended:
-report to Anthropic via in-app feedback.
-
-**What actually holds the line going forward:** every command file's
-Phase B/C/D procedure (ask the human real questions → wait for a real
-answer → call `record-approval.sh <stage> "<confirmation>"`, which itself
-rejects empty/bogus input → then write → commit) has been followed
-correctly and verifiably in all 4 completed stages: every artifact's
-content traces back to an actual human decision made in the conversation,
-never silently assumed. **This is the real safeguard in this environment —
-instruction-following plus an auditable approval-script call, not a tool-
-call-level block.** Stage 5 (Implementation) and beyond should continue
-following each command's approval procedure exactly as written, and the
-human should keep reading what gets written/committed, since that review
-is the actual backstop here, not the hook.
+| Stage | Artifact | Approved by | Confirmation (quoted) |
+|---|---|---|---|
+| 1 | docs/plans/requirements.md | | |
 
 ## Stage 5 task checklist (implementation, one task per /implement run)
 
@@ -192,7 +146,7 @@ is the actual backstop here, not the hook.
   with `retries: 1`, not eliminated at the root (shared SQLite file across
   parallel workers).
 
-Full detail and rationale for each: `my-app/verification-report.md` §5.
+Full detail and rationale for each: `docs/plans/verification-report.md` §5.
 
 ## Stage 8 retroactive branch surgery (2026-09-12)
 

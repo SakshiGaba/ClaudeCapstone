@@ -1,7 +1,7 @@
 # Implementation Plan: ITEMS-101 — Categorize and Filter Items
 
 **Status:** Confirmed with human on 2026-09-12
-**Builds on:** `my-app/architecture.md` (as revised per Design Review), `my-app/design-review.md`
+**Builds on:** `docs/plans/architecture.md` (as revised per Design Review), `docs/plans/design-review.md`
 
 ## 1. Ordering Principle
 

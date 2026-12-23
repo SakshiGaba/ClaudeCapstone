@@ -1,7 +1,7 @@
 # Design Review: ITEMS-101 — Categorize and Filter Items
 
 **Status:** Reviewed and agreed with human on 2026-09-12
-**Reviewed artifact:** `my-app/architecture.md` (as of commit `f13efd2`; revised per this
+**Reviewed artifact:** `docs/plans/architecture.md` (as of commit `f13efd2`; revised per this
 review — see §4)
 
 ## 1. Review Summary

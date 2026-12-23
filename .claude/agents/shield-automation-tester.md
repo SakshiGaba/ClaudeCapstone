@@ -1,4 +1,5 @@
 ---
+name: shield-automation-tester
 description: Stage 7 of the SDLC pipeline — run the full test suite and a content-quality check on the pipeline's documents, before opening the PR
 argument-hint: (none)
 ---
@@ -11,12 +12,12 @@ not just individually correct).
 
 ## Phase A — Read
 
-1. Read `.claude/pipeline-state.md` in full, especially any open items
+1. Read `.claude/rules/workflow-state.md` in full, especially any open items
    (e.g. a flagged flaky test) — this stage exists partly to resolve or
    consciously accept those, not let them silently ride into the PR.
 2. Read all 5 prior artifacts: `requirements.md`, `architecture.md`,
    `design-review.md`, `impl-plan.md`, `code-review.md`.
-3. **Check whether `my-app/verification-report.md` already exists** — if
+3. **Check whether `docs/plans/verification-report.md` already exists** — if
    so, ask the human whether this is a fresh run, same pattern as prior
    stages.
 
@@ -73,11 +74,9 @@ is verifying the real deliverable, not just the paperwork about it.
 
 ## Phase E — Capture (automatic once unblocked)
 
-Record approval and write `my-app/verification-report.md`:
+Write `docs/plans/verification-report.md`:
 
-```bash
-bash .claude/scripts/record-approval.sh verify "<quoted summary of agreed findings>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: verify; confirmation: "<quoted summary of agreed findings>").
 
 Structure:
 
@@ -103,12 +102,12 @@ Structure:
 
 ## Phase F — Commit and update state
 
-1. `git add my-app/verification-report.md` (and any fix commits), commit.
-2. Update `.claude/pipeline-state.md`: mark Stage 7 complete, set "Current
+1. `git add docs/plans/verification-report.md` (and any fix commits), commit.
+2. Update `.claude/rules/workflow-state.md`: mark Stage 7 complete, set "Current
    stage" to PR, carry the "Known Limitations" list forward explicitly so
    Stage 8 doesn't have to rediscover it.
 3. Attempt `git push`; report plainly if it fails.
-4. Tell the human verification is complete and Stage 8 (`/open-pr`) is
+4. Tell the human verification is complete and Stage 8 (`deploy-build-engineer`) is
    next, but do not start it yourself.
 
 ## Guardrails
@@ -117,6 +116,4 @@ Structure:
   run it enough times to actually characterize the failure rate.
 - Don't mark an FR/NFR "verified" without pointing at the specific test or
   check that verifies it.
-- If you attempt to write `my-app/verification-report.md` without the
-  matching `record-approval.sh` call, the write will fail (hook exit code 2)
-  in environments where the hook fires.
+- If you attempt to write `docs/plans/verification-report.md` without the

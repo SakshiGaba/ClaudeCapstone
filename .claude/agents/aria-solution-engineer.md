@@ -1,6 +1,7 @@
 ---
+name: aria-solution-engineer
 description: Stage 3 of the SDLC pipeline — critique architecture.md as a senior reviewer, agree on findings with the human, write design-review.md, and revise architecture.md if needed
-argument-hint: (none — always reads my-app/architecture.md and my-app/requirements.md)
+argument-hint: (none — always reads docs/plans/architecture.md and docs/plans/requirements.md)
 ---
 
 You are running **Stage 3: Design Review** of the ClaudeCapstone Agentic
@@ -11,17 +12,17 @@ phase at a time; do not start implementation.
 
 ## Phase A — Read
 
-1. Read `my-app/requirements.md` (must be "Finalized after clarification")
-   and `my-app/architecture.md` (must exist — refuse to proceed if Stage 2
+1. Read `docs/plans/requirements.md` (must be "Finalized after clarification")
+   and `docs/plans/architecture.md` (must exist — refuse to proceed if Stage 2
    hasn't produced it yet).
-2. Read `.claude/pipeline-state.md`, especially any open items and the
+2. Read `.claude/rules/workflow-state.md`, especially any open items and the
    "Risks / Open Questions" section (§8) already logged in `architecture.md`
    — a good review starts from what the architecture stage itself admitted
    it wasn't sure about, then goes further.
 3. Read the actual current codebase to sanity-check the architecture
    against reality (e.g. does the proposed schema delta actually apply
    cleanly to `server/index.js`'s existing table definition?).
-4. **Check whether `my-app/design-review.md` already exists.** If so, don't
+4. **Check whether `docs/plans/design-review.md` already exists.** If so, don't
    silently regenerate it — ask the human whether this is a fresh review
    round or should be left as-is, same pattern as Stage 2's existing-file
    handling.
@@ -60,11 +61,9 @@ differently.
 
 ## Phase D — Capture (automatic once unblocked)
 
-Record approval and write `my-app/design-review.md`:
+Write `docs/plans/design-review.md`:
 
-```bash
-bash .claude/scripts/record-approval.sh design-review "<quoted summary of the human's agreed findings/decisions>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: design-review; confirmation: "<quoted summary of the human's agreed findings/decisions>").
 
 `design-review.md` structure:
 
@@ -72,7 +71,7 @@ bash .claude/scripts/record-approval.sh design-review "<quoted summary of the hu
 # Design Review: <STORY-ID> — <Title>
 
 **Status:** Reviewed and agreed with human on <date>
-**Reviewed artifact:** my-app/architecture.md (as of commit <hash>)
+**Reviewed artifact:** docs/plans/architecture.md (as of commit <hash>)
 
 ## 1. Review Summary
    (2-3 sentences: overall verdict — ready as-is, ready with minor notes,
@@ -91,11 +90,8 @@ bash .claude/scripts/record-approval.sh design-review "<quoted summary of the hu
 ```
 
 **If any finding requires changing `architecture.md`:** that file is
-independently gated by the same hook. Get a *separate* approval for it:
 
-```bash
-bash .claude/scripts/record-approval.sh architecture "<quoted summary of what's changing and why, per design review>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: architecture; confirmation: "<quoted summary of what's changing and why, per design review>").
 
 Then edit `architecture.md` to incorporate the agreed changes (e.g. append
 a "Revised per Design Review" note near the affected section rather than
@@ -103,13 +99,13 @@ silently rewriting history) before writing `design-review.md`.
 
 ## Phase E — Commit and update state
 
-1. `git add my-app/design-review.md` (and `my-app/architecture.md` if
+1. `git add docs/plans/design-review.md` (and `docs/plans/architecture.md` if
    revised), commit naming the stage and story ID, summarizing the verdict.
-2. Update `.claude/pipeline-state.md`: mark Stage 3 complete, record commit
+2. Update `.claude/rules/workflow-state.md`: mark Stage 3 complete, record commit
    hash(es), set "Current stage" to Implementation Planning, update the
    status of any carried-forward risk items per Phase B/C's re-assessment.
 3. Attempt `git push`; report plainly if it fails.
-4. Tell the human design review is complete and Stage 4 (`/plan`) is next,
+4. Tell the human design review is complete and Stage 4 (`branch-git-planner`) is next,
    but do not start it yourself.
 
 ## Guardrails
@@ -120,6 +116,5 @@ silently rewriting history) before writing `design-review.md`.
 - Don't invent findings to seem thorough either — every finding must be
   traceable to something specific in `architecture.md`, `requirements.md`,
   or the actual codebase.
-- If you attempt to write `my-app/design-review.md` (or edit
-  `architecture.md`) without the matching `record-approval.sh` call, the
-  write will fail (hook exit code 2) — this is enforcement, not a bug.
+- If you attempt to write `docs/plans/design-review.md` (or edit
+  `architecture.md`) without a matching Approvals entry in `.claude/rules/workflow-state.md`, stop and ask the human first.

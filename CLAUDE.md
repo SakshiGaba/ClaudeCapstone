@@ -1,91 +1,53 @@
-# ClaudeCapstone — Agentic SDLC Pipeline
+# ClaudeCapstone: Agentic SDLC Pipeline
 
-This repo is driven end-to-end by an **Agentic SDLC pipeline**: requirements →
-architecture → design review → implementation planning → implementation →
-code review → verification → PR. Every stage produces a durable artifact
-(a markdown file, a diff, a test run) — nothing is considered "done" until
-its artifact exists and is committed.
+This repo is driven through an 8-stage agentic SDLC pipeline. Every stage
+produces a durable artifact. A stage is not done until its artifact exists
+and is committed.
 
-Project under management: `my-app/` (React + Express + SQLite items app).
+Project under management: `my-app/` (React client, Express server, SQLite).
+Story source: `docs/plans/ITEMS-101-user-story.docx`.
 
-## Pipeline stages and their artifacts
+## Stages, agents, artifacts
 
-| # | Stage | Artifact | Command | Status |
-|---|---|---|---|---|
-| 1 | Requirements | `my-app/requirements.md` | `/requirements` | ✅ implemented |
-| 2 | Architecture | `my-app/architecture.md` | `/architecture` | ✅ implemented |
-| 3 | Design Review | `my-app/design-review.md` | `/design-review` | ✅ implemented |
-| 4 | Implementation Planning | `my-app/impl-plan.md` | `/plan` | ✅ implemented |
-| 5 | Implementation | source diffs | `/implement` | ✅ implemented |
-| 6 | Code Review | `my-app/code-review.md` | `/code-review` | ✅ implemented |
-| 7 | Verification | `my-app/verification-report.md` | `/verify` | ✅ implemented |
-| 8 | PR | PR description | `/open-pr` | ✅ implemented |
+| # | Stage | Agent (`.claude/agents/`) | Artifact |
+|---|---|---|---|
+| 1 | Requirements | `sage-business-analyst` | `docs/plans/requirements.md` |
+| 2 | Architecture | `nexus-solution-architect` | `docs/plans/architecture.md` |
+| 3 | Design Review | `aria-solution-engineer` | `docs/plans/design-review.md` |
+| 4 | Implementation Planning | `branch-git-planner` | `docs/plans/impl-plan.md` |
+| 5 | Implementation | `forge-developer` | source diffs in `my-app/` |
+| 6 | Code Review | `lens-code-reviewer` | `docs/plans/code-review.md` |
+| 7 | Verification | `shield-automation-tester` | `docs/plans/verification-report.md` |
+| 8 | PR | `deploy-build-engineer` | PR description (see below) |
 
-Live pipeline state (which stage is current, what's been approved) is tracked
-in `.claude/pipeline-state.md`. Always read that file at the start of a
-session in this repo before deciding what to do next.
+`chronicle-auditor` tracks which stage is current and keeps the state log.
+Run the pipeline with `/run-sdlc-workflow`.
 
-## Ground rules for every stage
+## State
 
-- **Human-in-the-loop is mandatory.** Every stage that produces or changes
-  a scope-defining artifact (requirements, architecture, design review,
-  plan, code review) must pause and ask the human clarifying questions
-  *before* writing the artifact, if the input is ambiguous or
-  underspecified. A `PreToolUse` hook (`.claude/hooks/check-stage-approval.sh`,
-  wired in `.claude/settings.json`) was built to make this a technical gate
-  rather than just an instruction — but **confirmed via extensive testing
-  (see `.claude/pipeline-state.md` "Enforcement" section) that it does not
-  actually fire in this environment's `claude` CLI, in any permission
-  mode**, despite being correctly registered and correctly written. Treat
-  it as a best-effort defense that may or may not engage depending on your
-  Claude Code installation — the actual operative safeguard is that every
-  command's Phase B/C/D procedure must still be followed by instruction:
-  ask real questions, wait for a real human answer, call
-  `record-approval.sh <stage> "<confirmation>"` (which itself rejects
-  empty/bogus input, giving at least an auditable trail), then write. The
-  human should read what gets written before it's committed — that review
-  is the real backstop in this environment, not the hook.
-- **Auto-generate after unblocked.** Once the human has answered outstanding
-  questions for a stage, immediately write the artifact and commit it —
-  do not wait for an additional "go ahead" prompt for that same stage.
-- **One stage at a time.** Do not jump ahead to a later stage's artifact
-  (e.g. don't sketch architecture while still gathering requirements) unless
-  explicitly asked to.
-- **Every artifact gets committed.** Use descriptive commit messages that
-  name the stage and reference the prior stage's artifact where relevant.
-- **Update `.claude/pipeline-state.md`** after completing a stage, so the
-  orchestrator (and any future session) knows where things stand.
+- `context/workflow-context.json`: machine-readable current stage, story, and artifact paths.
+- `.claude/rules/workflow-state.md`: human-readable stage log, approvals, and open items.
+  Read both before deciding what to do next. Update both after a stage completes.
 
-## Stack context (for all stages)
+## Ground rules
 
-- **Frontend:** React (`my-app/client`)
-- **Backend:** Express (`my-app/server/index.js`)
-- **DB:** SQLite (`my-app/server/db/app.db`, created at runtime)
-- **Tests:** Playwright (`my-app/tests/`)
-- Existing API: `GET /api/health`, `GET /api/items`, `POST /api/items`,
-  `DELETE /api/items/:id`
+- **Human-in-the-loop.** Stages 1, 2, 3, 4, 6, and 7 write scope-defining artifacts.
+  Before writing one, ask the human any clarifying questions. Wait for real answers,
+  then log the confirmation in the Approvals table in `workflow-state.md`.
+- **Auto-generate after unblocked.** Once questions are answered for a stage, write the
+  artifact and commit it. Do not ask again.
+- **One stage at a time.** Do not write a later stage's artifact early.
+- **Every artifact is committed** with a message naming the stage. See `.claude/rules/git.md`.
+- **No secrets** in files, logs, or output. See `.claude/rules/secrets.md`.
+- **Conventions and review checklist** are in `.claude/rules/code-quality.md`.
 
-## Skills
+## PR description (Stage 8)
 
-- `.claude/skills/sdlc-implementation/SKILL.md` — coding conventions
-  (SQLite callback style, validation placement, response shapes) and the
-  required per-task workflow for Stage 5, so implementation of T1-T12 from
-  `impl-plan.md` stays consistent regardless of which session does it.
+Must contain: Summary, Changes Made, Test Evidence, Known Limitations, Reviewer Checklist.
+Include a Changelog entry under its own heading in the PR description.
 
-## Enforcement layer (hooks)
+## Hooks
 
-- `.claude/settings.json` — registers the `PreToolUse` hook for Write/Edit.
-- `.claude/hooks/check-stage-approval.sh` — the gate itself; maps artifact
-  file paths to stages and blocks (exit 2) unless that stage's approval
-  marker exists, consuming it on success.
-- `.claude/scripts/record-approval.sh` — the only supported way to create an
-  approval marker; rejects empty confirmations and unrecognized stages.
-- `.claude/approvals/` — holds the (gitignored, ephemeral) marker files.
-
-## Orchestrator
-
-The `sdlc-orchestrator` subagent (`.claude/agents/orchestrator.md`) is
-responsible for sequencing these stages, checking `.claude/pipeline-state.md`,
-and invoking the right command for the current stage. Prefer delegating to it
-when asked to "continue the pipeline" or "do the next step," rather than
-guessing which stage comes next.
+- `.claude/settings.json` registers a `PreToolUse` hook for `Write|Edit`.
+- `.claude/hooks/check-secrets.sh` blocks writes whose content matches common credential patterns.
+- Stage approval is enforced by the agent procedure and by human review, not by a hook.

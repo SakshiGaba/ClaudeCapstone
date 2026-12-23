@@ -1,0 +1,25 @@
+{
+  "workflowId": "WF-2026-001",
+  "story": {
+    "id": "ITEMS-101",
+    "title": "Categorize and Filter Items",
+    "source": "docs/plans/ITEMS-101-user-story.docx"
+  },
+  "appRoot": "my-app",
+  "currentStage": 8,
+  "currentStageName": "PR",
+  "status": "complete",
+  "pullRequest": {
+    "number": 1,
+    "url": "https://github.com/SakshiGaba/ClaudeCapstone/pull/1"
+  },
+  "artifacts": {
+    "requirements": "docs/plans/requirements.md",
+    "architecture": "docs/plans/architecture.md",
+    "designReview": "docs/plans/design-review.md",
+    "implementationPlan": "docs/plans/impl-plan.md",
+    "codeReview": "docs/plans/code-review.md",
+    "verificationReport": "docs/plans/verification-report.md",
+    "stateLog": ".claude/rules/workflow-state.md"
+  }
+}

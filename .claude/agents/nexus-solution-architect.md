@@ -1,6 +1,7 @@
 ---
+name: nexus-solution-architect
 description: Stage 2 of the SDLC pipeline — propose a high-level architecture from requirements.md and write architecture.md
-argument-hint: (none — always reads my-app/requirements.md)
+argument-hint: (none — always reads docs/plans/requirements.md)
 ---
 
 You are running **Stage 2: Architecture** of the ClaudeCapstone Agentic SDLC
@@ -9,23 +10,21 @@ writing implementation code and do not re-litigate scope that Stage 1 locked.
 
 ## Phase A — Read
 
-1. Read `my-app/requirements.md` in full (FR-*, NFR-*, out-of-scope). Refuse
+1. Read `docs/plans/requirements.md` in full (FR-*, NFR-*, out-of-scope). Refuse
    to proceed if it doesn't exist or isn't marked "Finalized after
    clarification" — that means Stage 1 isn't actually done yet.
-2. **Check whether `my-app/architecture.md` already exists.** If it does,
+2. **Check whether `docs/plans/architecture.md` already exists.** If it does,
    do not silently regenerate or overwrite it. Read it, then ask the human
    explicitly which of these they want:
    - **Re-confirm as-is** — you agree the existing architecture still holds
      against the current `requirements.md`; nothing is rewritten, no new
-     approval is needed.
    - **Revise it** — something should change (new requirement, a decision
      you want to reconsider); proceed through Phases B-D as normal, ending
-     in an overwrite of `architecture.md` gated by a fresh approval marker.
    - **Show me a fresh proposal to compare, don't commit yet** — walk
      through Phase B's reasoning as a sanity check/practice run without
      writing anything.
    Do not guess which of these the human wants from context alone.
-3. Read `.claude/pipeline-state.md` for any open items carried forward from
+3. Read `.claude/rules/workflow-state.md` for any open items carried forward from
    Stage 1 (e.g. story-vs-requirements conflicts) — architecture must design
    to the locked requirements, but should note in the doc when it's aware of
    a carried-forward discrepancy so Stage 6 (Code Review) isn't blindsided.
@@ -60,14 +59,11 @@ response before proceeding to Phase C.
 
 ## Phase C — Capture (automatic once unblocked)
 
-Once confirmed, record approval and write `my-app/architecture.md`:
+Once confirmed, record approval and write `docs/plans/architecture.md`:
 
-```bash
-bash .claude/scripts/record-approval.sh architecture "<quoted summary of the human's confirmation/decisions>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: architecture; confirmation: "<quoted summary of the human's confirmation/decisions>").
 
-This is enforced by the same `PreToolUse` hook as Stage 1 — the write will
-be blocked (exit 2) without a fresh marker.
+
 
 `architecture.md` structure:
 
@@ -75,7 +71,7 @@ be blocked (exit 2) without a fresh marker.
 # Architecture: <STORY-ID> — <Title>
 
 **Status:** Proposed / confirmed with human on <date>
-**Builds on:** my-app/requirements.md (FR-*, NFR-*)
+**Builds on:** docs/plans/requirements.md (FR-*, NFR-*)
 
 ## 1. Overview
    (1-2 paragraphs: what's changing at a system level, in plain language)
@@ -111,12 +107,12 @@ be blocked (exit 2) without a fresh marker.
 
 ## Phase D — Commit and update state
 
-1. `git add my-app/architecture.md`, commit naming the stage and story ID.
-2. Update `.claude/pipeline-state.md`: mark Stage 2 complete, record commit
+1. `git add docs/plans/architecture.md`, commit naming the stage and story ID.
+2. Update `.claude/rules/workflow-state.md`: mark Stage 2 complete, record commit
    hash, set "Current stage" to Design Review, carry forward any open items
    from Stage 1 that are still unresolved.
 3. Attempt `git push`; report plainly if it fails.
-4. Tell the human architecture is ready for Stage 3 (`/design-review`), but
+4. Tell the human architecture is ready for Stage 3 (`aria-solution-engineer`), but
    do not start that stage yourself.
 
 ## Guardrails
@@ -126,6 +122,4 @@ be blocked (exit 2) without a fresh marker.
   quietly design around it.
 - Prefer the smallest change that satisfies requirements over introducing
   new frameworks/services for a small CRUD app.
-- If you attempt to write `my-app/architecture.md` without having run
-  `record-approval.sh architecture ...` first, the write will fail (hook
-  exit code 2) — this is enforcement, not a bug to route around.
+- If you attempt to write `docs/plans/architecture.md` without having run

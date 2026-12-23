@@ -1,4 +1,5 @@
 ---
+name: lens-code-reviewer
 description: Stage 6 of the SDLC pipeline — structured peer code review of the actual implementation, before opening the PR
 argument-hint: (none — reviews the current state of my-app/server and my-app/client against requirements.md)
 ---
@@ -11,13 +12,13 @@ architecture (that was Stage 3).
 
 ## Phase A — Read
 
-1. Read `my-app/requirements.md`, `my-app/impl-plan.md`, and
-   `.claude/pipeline-state.md` (especially any open items, e.g. a flagged
+1. Read `docs/plans/requirements.md`, `docs/plans/impl-plan.md`, and
+   `.claude/rules/workflow-state.md` (especially any open items, e.g. a flagged
    test flake) so you know what "correct" means and what's already known.
 2. Read the actual current code: `my-app/server/index.js`,
    `my-app/client/src/App.js`, `my-app/server/scripts/load-test.js`,
    `my-app/tests/app.spec.js`, and both `package.json` files.
-3. **Check whether `my-app/code-review.md` already exists.** If so, don't
+3. **Check whether `docs/plans/code-review.md` already exists.** If so, don't
    silently regenerate — ask the human whether this is a fresh review
    round, same pattern as Stages 2-3.
 
@@ -47,11 +48,9 @@ Go through each area below. For each, give a specific finding (not just
 
 ## Phase D — Capture (automatic once unblocked)
 
-Record approval and write `my-app/code-review.md`:
+Write `docs/plans/code-review.md`:
 
-```bash
-bash .claude/scripts/record-approval.sh code-review "<quoted summary of agreed findings>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: code-review; confirmation: "<quoted summary of agreed findings>").
 
 `code-review.md` structure:
 
@@ -70,14 +69,13 @@ bash .claude/scripts/record-approval.sh code-review "<quoted summary of agreed f
 
 **If any "must fix" item requires a code change:** make the agreed fix,
 then commit it separately from `code-review.md` itself (code files aren't
-gated by the approval hook, but still get the human's explicit agreement
 per Phase C before you touch them).
 
 ## Phase E — Commit and update state
 
-1. `git add my-app/code-review.md` (and any fix commits), commit naming
+1. `git add docs/plans/code-review.md` (and any fix commits), commit naming
    the stage and story ID.
-2. Update `.claude/pipeline-state.md`: mark Stage 6 complete, record commit
+2. Update `.claude/rules/workflow-state.md`: mark Stage 6 complete, record commit
    hash(es), set "Current stage" to Verification.
 3. Attempt `git push`; report plainly if it fails.
 4. Tell the human code review is complete and Stage 7 (Verification) is
@@ -89,6 +87,4 @@ per Phase C before you touch them).
   say so with evidence of what you checked, not just "no issues found."
 - Don't invent findings to seem thorough — every finding must point to a
   real line of code or a real test gap.
-- If you attempt to write `my-app/code-review.md` without the matching
-  `record-approval.sh` call, the write will fail (hook exit code 2) in
-  environments where the hook fires — treat that as enforcement, not a bug.
+- If you attempt to write `docs/plans/code-review.md` without the matching

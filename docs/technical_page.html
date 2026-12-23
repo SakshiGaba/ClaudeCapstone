@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Technical Architecture: ITEMS-101</title><style>body{font-family:system-ui,Segoe UI,sans-serif;margin:0;padding:24px 16px;color:#1d2433;background:#f7f8fb;line-height:1.5}main{max-width:960px;margin:0 auto}h1{font-size:1.6rem;margin-bottom:4px}h2{font-size:1.15rem;margin-top:28px;border-bottom:1px solid #dde1ea;padding-bottom:4px}table{border-collapse:collapse;width:100%;background:#fff;font-size:.92rem}th,td{border:1px solid #dde1ea;padding:6px 8px;text-align:left;vertical-align:top}th{background:#eef1f7}code{background:#eef1f7;padding:1px 4px;border-radius:3px}.muted{color:#5b6475}@media (max-width:600px){table{font-size:.82rem}}</style></head>
+<body><main>
+<h1>Technical Architecture: ITEMS-101</h1>
+<p class="muted">Summary of <code>docs/plans/architecture.md</code>, revised after Design Review.</p>
+<h2>Approach</h2>
+<p>An incremental extension of the existing three-tier app. No new services or frameworks.</p>
+<h2>Components</h2>
+<table><tr><th>Component</th><th>Responsibility</th></tr>
+<tr><td><code>my-app/client/src/App.js</code></td><td>Category input, category filter, empty state, live refresh after add and delete.</td></tr>
+<tr><td><code>my-app/server/index.js</code></td><td>Routes, input validation (type checks before <code>.trim()</code>), category default and limits, <code>?category=</code> filter, startup migration.</td></tr>
+<tr><td>SQLite <code>items</code> table</td><td><code>category TEXT NOT NULL DEFAULT 'Uncategorized'</code> plus an index on <code>LOWER(category)</code>.</td></tr>
+<tr><td><code>my-app/tests/app.spec.js</code></td><td>Playwright end-to-end and API specs.</td></tr>
+<tr><td><code>my-app/server/scripts/load-test.js</code></td><td>Seeds 10,000 items and times list queries against NFR-1.</td></tr>
+</table>
+<h2>API</h2>
+<table><tr><th>Method</th><th>Path</th><th>Notes</th></tr>
+<tr><td>GET</td><td><code>/api/health</code></td><td>Unchanged.</td></tr>
+<tr><td>GET</td><td><code>/api/items?category=</code></td><td>Optional filter, case-insensitive. Non-string or repeated values return <code>400</code>.</td></tr>
+<tr><td>POST</td><td><code>/api/items</code></td><td>Body <code>{ name, category? }</code>. Non-string values return <code>400</code>.</td></tr>
+<tr><td>DELETE</td><td><code>/api/items/:id</code></td><td>Unchanged. A non-existent ID returns <code>200 {deleted: 0}</code>.</td></tr>
+</table>
+<h2>Key risks and decisions</h2>
+<ul><li>Whitespace-only category defaults to <code>Uncategorized</code> (FR-7 stands, confirmed at Stage 3).</li>
+<li>The "All" filter value is client-only. The server never special-cases it.</li>
+<li>Startup migration assumes a single instance.</li></ul>
+</main></body></html>

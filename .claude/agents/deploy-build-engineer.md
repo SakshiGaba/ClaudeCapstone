@@ -1,4 +1,5 @@
 ---
+name: deploy-build-engineer
 description: Stage 8 of the SDLC pipeline — generate the PR description (Summary, Changes Made, Test Evidence, Known Limitations, Reviewer Checklist) and open the actual Pull Request
 argument-hint: [feature-branch-name] [base-branch-name, defaults to main]
 ---
@@ -15,12 +16,12 @@ doesn't exist, or there's no diff, stop and tell the human — this stage
 cannot proceed without something real to open a PR for. (If this pipeline
 was run without branching first, as happened for ITEMS-101, that's a
 one-time retroactive fix, not something this command does automatically —
-see `.claude/pipeline-state.md` for how that was handled.)
+see `.claude/rules/workflow-state.md` for how that was handled.)
 
 ## Phase A — Read
 
-Read `my-app/requirements.md`, `my-app/impl-plan.md`, `my-app/code-review.md`,
-and `my-app/verification-report.md` — these directly supply the PR's
+Read `docs/plans/requirements.md`, `docs/plans/impl-plan.md`, `docs/plans/code-review.md`,
+and `docs/plans/verification-report.md` — these directly supply the PR's
 required sections.
 
 ## Phase B — Generate the PR description
@@ -57,7 +58,7 @@ confirmed title and body. Report back the actual PR URL.
 
 ## Phase E — Update state
 
-1. Update `.claude/pipeline-state.md`: mark Stage 8 complete, record the
+1. Update `.claude/rules/workflow-state.md`: mark Stage 8 complete, record the
    PR URL/number.
 2. Tell the human the full 8-stage pipeline is complete for this story.
 

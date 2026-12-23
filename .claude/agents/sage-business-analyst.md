@@ -1,4 +1,5 @@
 ---
+name: sage-business-analyst
 description: Stage 1 of the SDLC pipeline — read a user story and produce a clarified requirements.md
 argument-hint: [path-to-story-file]
 ---
@@ -25,7 +26,7 @@ JIRA/Confluence-style text.
 3. Cross-reference the story against the **current state of the actual
    codebase** (`my-app/`), not just the story text in isolation — e.g. check
    `my-app/server/index.js` for the existing schema/API shape, and
-   `my-app/requirements.md` if one already exists from a prior story, so you
+   `docs/plans/requirements.md` if one already exists from a prior story, so you
    don't contradict established decisions.
 
 ## Phase B — Clarify (human-in-the-loop, mandatory)
@@ -43,18 +44,14 @@ JIRA/Confluence-style text.
 ## Phase C — Capture (automatic once unblocked)
 
 Once the human has answered, **immediately** — without waiting for a further
-"go ahead" — record the approval and write `my-app/requirements.md`.
+"go ahead" — log the approval in workflow-state.md, then write `docs/plans/requirements.md`.
 
-**This is technically enforced, not just an instruction:** a `PreToolUse`
-hook (`.claude/hooks/check-stage-approval.sh`) blocks any Write/Edit to
-`my-app/requirements.md` unless a fresh, single-use approval marker exists.
+
 So before writing:
 
-```bash
-bash .claude/scripts/record-approval.sh requirements "<quoted summary of the human's actual answers>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: requirements; confirmation: "<quoted summary of the human's actual answers>").
 
-Only after that succeeds, write `my-app/requirements.md` with this structure:
+Only after that succeeds, write `docs/plans/requirements.md` with this structure:
 
 ```
 # Requirements: <STORY-ID> — <Title>
@@ -71,21 +68,21 @@ Only after that succeeds, write `my-app/requirements.md` with this structure:
       unchecked)
 ```
 
-If `my-app/requirements.md` already exists from a previous story, do not
+If `docs/plans/requirements.md` already exists from a previous story, do not
 overwrite it silently — ask whether this is a new story (append/new section)
 or a revision of the existing one (replace with confirmation).
 
 ## Phase D — Commit and update state
 
-1. `git add my-app/requirements.md` and commit with a message naming the
+1. `git add docs/plans/requirements.md` and commit with a message naming the
    stage and story ID, summarizing the key clarified decisions in the body.
-2. Update `.claude/pipeline-state.md`: mark stage 1 complete for this story,
+2. Update `.claude/rules/workflow-state.md`: mark stage 1 complete for this story,
    record the commit hash, set "Current stage" to Architecture, clear any
    resolved open items.
 3. Attempt `git push`. If it fails (e.g. missing credentials), say so plainly
    and let the human know the commit exists locally and needs a manual push.
 4. Tell the human requirements are locked and ready for Stage 2
-   (`/architecture`), but do not start that stage yourself.
+   (`nexus-solution-architect`), but do not start that stage yourself.
 
 ## Guardrails
 
@@ -95,7 +92,5 @@ or a revision of the existing one (replace with confirmation).
 - Keep FR/NFR items testable — each should be phrasable as a Playwright
   assertion or an API contract check, since Stage 7 (Verification) will need
   to trace back to these.
-- If you attempt to write `my-app/requirements.md` without having run
-  `record-approval.sh` first, the write will fail (hook exit code 2, not a
-  style violation) — go back and get human approval, you cannot bypass this
+- If you attempt to write `docs/plans/requirements.md` without having run
   by trying again with slightly different wording.

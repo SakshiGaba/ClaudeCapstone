@@ -1,6 +1,7 @@
 ---
+name: branch-git-planner
 description: Stage 4 of the SDLC pipeline — break the approved architecture into a prioritized, dependency-ordered task list in impl-plan.md
-argument-hint: (none — always reads my-app/architecture.md, requirements.md, design-review.md)
+argument-hint: (none — always reads docs/plans/architecture.md, requirements.md, design-review.md)
 ---
 
 You are running **Stage 4: Implementation Planning** of the ClaudeCapstone
@@ -9,19 +10,19 @@ write any implementation code in this stage, only the plan.
 
 ## Phase A — Read
 
-1. Read `my-app/architecture.md` (must exist and reflect any Design Review
+1. Read `docs/plans/architecture.md` (must exist and reflect any Design Review
    revisions — check for a "Revised per Design Review" note).
-2. Read `my-app/design-review.md` for any **deferred items** explicitly
+2. Read `docs/plans/design-review.md` for any **deferred items** explicitly
    flagged for planning at this stage (e.g. a load-test plan, a behavior
    decision left for implementation) — these must show up as real tasks
    here, not be silently dropped.
-3. Read `my-app/requirements.md` (FR-*, NFR-*) so every requirement is
+3. Read `docs/plans/requirements.md` (FR-*, NFR-*) so every requirement is
    traceable to at least one task.
-4. Read `.claude/pipeline-state.md` for any other open items.
+4. Read `.claude/rules/workflow-state.md` for any other open items.
 5. Read the actual current codebase to ground tasks in real files/functions,
    not abstractions (e.g. "modify `server/index.js`'s `POST /api/items`
    handler," not "update the backend").
-6. **Check whether `my-app/impl-plan.md` already exists.** If so, ask the
+6. **Check whether `docs/plans/impl-plan.md` already exists.** If so, ask the
    human whether this is a fresh planning round or should be left as-is —
    same pattern as Stages 2 and 3.
 
@@ -61,11 +62,9 @@ Wait for the human's response before Phase C.
 
 ## Phase C — Capture (automatic once unblocked)
 
-Record approval and write `my-app/impl-plan.md`:
+Write `docs/plans/impl-plan.md`:
 
-```bash
-bash .claude/scripts/record-approval.sh plan "<quoted summary of the human's confirmed decisions>"
-```
+Log this in the Approvals table in `.claude/rules/workflow-state.md` (stage: plan; confirmation: "<quoted summary of the human's confirmed decisions>").
 
 `impl-plan.md` structure:
 
@@ -73,7 +72,7 @@ bash .claude/scripts/record-approval.sh plan "<quoted summary of the human's con
 # Implementation Plan: <STORY-ID> — <Title>
 
 **Status:** Confirmed with human on <date>
-**Builds on:** my-app/architecture.md, my-app/design-review.md
+**Builds on:** docs/plans/architecture.md, docs/plans/design-review.md
 
 ## 1. Ordering Principle
    (1-2 sentences: how tasks are sequenced, per the human's confirmed choice)
@@ -96,8 +95,8 @@ bash .claude/scripts/record-approval.sh plan "<quoted summary of the human's con
 
 ## Phase D — Commit and update state
 
-1. `git add my-app/impl-plan.md`, commit naming the stage and story ID.
-2. Update `.claude/pipeline-state.md`: mark Stage 4 complete, record commit
+1. `git add docs/plans/impl-plan.md`, commit naming the stage and story ID.
+2. Update `.claude/rules/workflow-state.md`: mark Stage 4 complete, record commit
    hash, set "Current stage" to Implementation, list the task IDs so Stage 5
    can pick them up in order.
 3. Attempt `git push`; report plainly if it fails.
@@ -111,6 +110,4 @@ bash .claude/scripts/record-approval.sh plan "<quoted summary of the human's con
   home, say so explicitly rather than silently dropping it.
 - Don't invent tasks for out-of-scope items (multi-category tagging,
   category CRUD, sorting/bulk-edit, etc.) — list them under §5 instead.
-- If you attempt to write `my-app/impl-plan.md` without the matching
-  `record-approval.sh` call, the write will fail (hook exit code 2) — this
-  is enforcement, not a bug.
+- If you attempt to write `docs/plans/impl-plan.md` without the matching

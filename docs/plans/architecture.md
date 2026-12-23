@@ -1,11 +1,11 @@
 # Architecture: ITEMS-101 — Categorize and Filter Items
 
 **Status:** Proposed and confirmed with human on 2026-09-12
-**Builds on:** `my-app/requirements.md` (FR-1..FR-8, NFR-1..NFR-4)
+**Builds on:** `docs/plans/requirements.md` (FR-1..FR-8, NFR-1..NFR-4)
 
 **Revised per Design Review (2026-09-12):** added explicit type-checking to
 input validation (§3, §4 Flow A, §6) per Design Review finding B — see
-`my-app/design-review.md`.
+`docs/plans/design-review.md`.
 
 ## 1. Overview
 
