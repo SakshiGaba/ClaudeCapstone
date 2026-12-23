@@ -1,74 +1,151 @@
-# Code Review: ITEMS-101 — Categorize and Filter Items
+# Code Review: ITEMS-101 — Categorize and Filter Items (re-run, rev 2)
 
-**Status:** Reviewed and agreed with human on 2026-09-12
-**Reviewed:** `my-app/server`, `my-app/client`, `my-app/tests` (as of commit `de8fe80`,
-fixes applied in `64e4948`)
+**Status:** Findings agreed with human on 2026-12-23. Must-fix items MF-1 to MF-4 are **OPEN** (not yet fixed). Stage 6 is not complete until the fixes are re-verified.
+**Reviewed:** `my-app/server`, `my-app/client`, `my-app/tests`, `my-app/server/scripts` (as of commit `285256f`, branch `rerun/items-101-e2e`). Diff reviewed: `692dfc1..285256f` (R1-R16, 6 files, +471 / -64).
+**Supersedes:** the first-run review of 2026-09-12 (`764bc4d`, fixes `64e4948`). That version stays in git history.
 
 ## 1. Review Summary
 
-Reviewed the finished T1-T12 implementation (schema migration, `POST`/`GET`
-validation and filtering, client UI, Playwright coverage, load-test script)
-against `requirements.md` FR-1..FR-8 and NFR-1..NFR-4, and `impl-plan.md`'s
-per-task acceptance criteria. All functional requirements are correctly
-implemented and verified against the actual code, not just the plan. Two
-error-handling gaps were found and fixed with the human's explicit
-agreement (see §3). Everything else is either a should-note item accepted
-to defer, or no issue found after genuine inspection (see §2).
+The implementation meets the functional requirements FR-1 to FR-8 and the server-side NFRs (NFR-2, NFR-3) when read against the code. The server is sound: input is validated before use, SQL is parameterized, the migration has one completion point, and `app.listen` is reachable only after migration succeeds. The `GET /api/categories` SQL is correct.
+
+Four must-fix items were agreed:
+
+- **MF-1** (High): the client treats a failed `GET /api/items` as data, so a 500 can blank the app and a failed filter change can show the previous filter's rows (App.js lines 24-33).
+- **MF-2** (Medium): the R15(g) listen-gating test is not deterministic. An ungated mutant passes it in 15 of 20 runs at the helper's real poll cadence. It must be made deterministic.
+- **MF-3** (High): the server's runtime dependency tree has a critical (`proxy-addr`) and a high (`body-parser`) that the first run did not list. A non-breaking fix exists.
+- **MF-4** (Medium, documentation): the impl-plan and PR Test Evidence say filtered timing is "unchanged." It is not. The filtered result set grew to 1,667 rows.
+
+Tests are adequate for the requirements, with gaps listed in section 2 that are recorded as should-notes. The R12 narrowing is acceptable. The R8 sequence guard is correct by reading.
 
 ## 2. Findings by Area
 
 | Review Area | Finding | Severity | Agreed Decision |
 |---|---|---|---|
-| **Correctness** | FR-1..FR-8 all verified directly against `server/index.js`/`App.js`: trim + default-to-`Uncategorized` (FR-1), case-insensitive `LOWER()` comparison with original casing preserved on store (FR-2), `GET ?category=` filtering with "All" handled client-only (FR-3), re-fetch after add/delete keeps active filter (FR-4/FR-6), explicit empty-state message without auto-clearing filter (FR-5), >50-char rejection with `400` (FR-7), idempotent `PRAGMA`-guarded migration with `DEFAULT 'Uncategorized'` (FR-8). | — | No issue |
-| **Security** | All queries parameterized (`?` placeholders) — no SQL injection surface, including the new category filter. No secrets in code/logs. However, `GET`/`POST`/`DELETE` 500 handlers returned raw `err.message` to the client (potential internal-detail disclosure), and there was no catch-all error middleware, so a malformed JSON body fell through to Express's default handler — which returns an HTML page **including the stack trace** outside production mode. | High (info disclosure) | **Must fix — fixed.** See §3. |
-| **Error Handling** | `DELETE` of a non-existent ID returns `200 {deleted: 0}` (no crash, graceful) — acceptable, FR-6 says "behaves as today." The two gaps above are the only error-handling issues found. | High | Fixed (same as Security row above) |
-| **Test Coverage** | T8-T11 Playwright specs verified line-by-line against their assertions (not just presence): explicit category (T8), omitted/blank/whitespace-only → `Uncategorized` (T8), filter-matches and zero-match empty-state (T9), delete-last-in-filter (T10), overlong/non-string/array-param → `400` (T11). All match NFR-4's enumerated scenario list. Gap: no test for `DELETE` of a non-existent item ID (checklist calls this out explicitly; not in NFR-4's list). | Low | Should note — deferred, not required by NFR-4 |
-| **Code Clarity** | Function/variable names (`loadItems`, `filterOptions`, `handleFilterChange`, `finalCategory`) are self-explanatory; logic is followable without explanatory comments. The one comment added in the error-handling fix explains *why* (Express's default-handler behavior), not *what*. | — | No issue |
-| **DRY Principle** | `category` type-checking (`typeof category !== 'string'`) is duplicated near-verbatim between the `GET` handler (was line 66) and `POST` handler (was line 85) with different error messages — could be a shared 3-line helper. Separately, the startup schema-migration logic is duplicated between `server/index.js` and `server/scripts/load-test.js`'s `ensureSchema()` — a deliberate tradeoff per that file's own comment (so the load-test script runs standalone), not an oversight, but it can drift if T1's migration ever changes. | Low | Should note — deferred, no functional impact |
-| **Dependency Safety** | `my-app` root: 0 vulnerabilities. `my-app/server`: 9 vulns (1 critical, 4 high, 2 moderate, 2 low) — the critical/high chain (`tar`/`node-gyp`/`make-fetch-happen`) is a build-time dependency of `sqlite3`'s native-addon compile step, not loaded by the running server; the moderate `qs`/`express` DoS vuln (GHSA-4mjr-xmp4-gh2g) **is** a real runtime dependency and has a non-breaking fix via `npm audit fix`. `my-app/client`: 30 vulns, all traced to the CRA `react-scripts` build/dev toolchain (jest, jsdom, webpack-dev-server, postcss transitively) — the shipped runtime deps (`react`, `react-dom`) have zero findings. | Critical/High (build-time only), Moderate (runtime, `qs`/`express`) | Should note — deferred; `qs`/`express` bump is a reasonable low-risk fast-follow, not blocking this PR |
+| **Correctness** | FR-1 to FR-8 verified against code. Migration (`server/index.js` 16-59, 163-169): every path calls `done` once; `app.listen` only via `onMigrated(null)`. `GET /api/categories` SQL (lines 94-98) correct and read-only. Client defect in the items fetch: see Error Handling. | — (see MF-1) | No issue on server; MF-1 for client |
+| **Security** | All SQL parameterized. Every route validates types before use (GET line 69, POST lines 111-116). 500s are generic. No secrets logged. Low: `DB_PATH` is honored in every environment (`index.js` line 14), so an environment variable can redirect the DB file. Low, out of scope: `name` has no length cap (not in requirements). | Low | Should-note S-4 |
+| **Error Handling** | **Client, `loadItems` (App.js 24-33):** no `r.ok` check. A 500 returns `{error}`, which becomes `items`, and `items.map` (line 143) throws. There is no error boundary, so the app goes blank. A failed fetch after a filter change leaves the previous filter's rows visible under the new dropdown value (FR-3 violated). `loadCategories` (lines 40-41) already checks `r.ok`. Low: `addItem` (lines 77-95) has no `try/catch` for network failure. Low: `deleteItem` (97-101) ignores status. Low: `DELETE` of a non-existent or non-numeric ID returns `200 {deleted:0}` (behaves as today). | High (client crash path) | **MF-1.** Other items: should-note S-5 |
+| **Test Coverage** | Covered with real assertions: FR-1 (T8), FR-2 (FR2 spec, R10, R12), FR-3 and FR-5 (T9), FR-6 (T10), FR-7 (T11, R14 at 50 and 51 emoji), FR-8 (raw-row backfill), NFR-2 (API specs), NFR-3 (R15). **Gaps:** the R8 stale-response guard and the categories fallback have no tests. The `ALTER` migration-failure path is untested (R15(h) covers only open failure). `addItem` network failure and `DELETE` of a non-existent ID are untested. **R15(g) is a timing probe, not a gate check:** see MF-2. `playwright.config.js` sets `retries: 1`, which can mask timing-sensitive tests. Test isolation on the shared `app.db`: see Dependency and should-note S-1. Low: test titles use internal task IDs (T8, R10, R11(c)). | Medium | MF-2 (R15 g). Other gaps: should-note S-2 |
+| **Code Clarity** | Names (`loadItems`, `filterOptions`, `asciiKey`, `filterLabel`, `finalCategory`) are self-explanatory. Comments explain why, not what. The test-title task IDs are noted above. | — | No issue (test titles: S-6) |
+| **DRY Principle** | Category type check duplicated: `index.js` line 69 (GET) and line 114 (POST) are the same `typeof` check with different messages. Both call `.trim()`. The `'Uncategorized'` literal appears in `index.js` lines 50, 75, 125 and `load-test.js` lines 17, 58. Migration logic duplicated in `load-test.js` lines 29-65 (documented as deliberate). | Low | Should-note S-7 |
+| **Dependency Safety** | See section 4. Server runtime tree has a critical (`proxy-addr` 2.0.7) and a high (`body-parser` 1.20.8) that the first run did not list; a non-breaking fix exists. Client: 4 critical and 28 high, all in the `react-scripts` dev toolchain; not in the shipped bundle, but the dev server is exposed on any network the developer runs it on. | High (server runtime); Medium (client dev-server) | **MF-3** (server runtime). Client: should-note S-8 |
 
-## 3. Fixes Applied
+**Verified by experiment (scratch only, no repo changes):**
 
-Both agreed after human approval ("go ahead") on 2026-09-12, committed separately
-from this document in `64e4948`:
+- **R15(g), mutant with ungated `app.listen`:** at the real helper's 50 ms poll, 5 of 20 trials returned a row without `category` (the test would fail) and 15 of 20 passed. At a 1 ms poll, 8 of 10 failed. The gate is not verified deterministically by this test.
+- **Load-test double close:** `load-test.js` line 138 calls `db.close()`, and the `catch` at line 173 calls it again. The second close throws an uncaught `SQLITE_MISUSE` when no callback is given. Any failure after seeding prints a second stack trace on top of the real error. Low (should-note S-3).
+- **NFR-1 run (scratch DB, scratch-port server):** unfiltered 10,000 rows, avg 122.96 ms; filtered `Fruit` 1,667 rows, avg 30.65 ms; categories 10 groups, avg 11.62 ms. `NFR-1 PASSED`.
 
-1. **Removed raw error-message leakage.** `GET /api/items`, `POST /api/items`,
-   and `DELETE /api/items/:id` now `console.error` the real error server-side
-   and return a generic `{"error": "Internal server error"}` to the client
-   instead of `err.message`.
-2. **Added a catch-all error-handling middleware.** Malformed JSON request
-   bodies (caught as `SyntaxError` / `entity.parse.failed` from
-   `express.json()`) now return a clean `400 {"error": "Invalid JSON in
-   request body"}` instead of falling through to Express's default HTML
-   error page with a stack trace.
+## 3. Item-level answers to the review questions
 
-Verified with manual `curl` checks and a full Playwright re-run (13/13
-passed against a freshly reset DB) that both fixes work and introduce no
-regressions.
+1. **R12 narrowing:** adequate, not materially weakened. `app.spec.js` lines 381-388 still fail if the `category` param filters this spec's groups, because a param-filtering bug drops `otherCat` and a no-match query returns `[]`. The lost part is an assertion about unrelated groups, which the race made unreliable anyway. Dedupe and sort assertions (374-379) come from one response and are race-free.
+2. **R15(g):** proves that the first 2xx response from a pre-migration DB includes `category` on the row. It does not prove the gate: an ungated server passes it in most runs. Fixture is one row. Addressed by MF-2.
+3. **R8 stale guard:** correct by reading. `loadItems` and `loadCategories` apply only the newest response, and the catch branch clears loading only for the newest request. The defects are in the failure path (MF-1), not the sequence logic. Pre-R8 code was not re-run.
+4. **Test isolation on `app.db`:** everything in `app.spec.js` except R14 uses the shared webServer on port 5000, which uses `app.db`. The FR-8 spec inserts raw rows (lines 237-253). Live `app.db` held 340 rows of accumulated fixtures at review time. Fixtures use random unique keys, so assertions do not depend on global counts. **Not a must-fix**: recorded as should-note S-1.
+5. **R16 load test:** NFR-1 still measures the three endpoints against the 200 ms threshold. The plan's "filtered timing unchanged" claim is false (MF-4). Current numbers are in section 2.
+6. **Dependency safety:** counts in section 4.
+7. **DRY:** still present. See section 2 and S-7.
 
 ## 4. Dependency Audit Results
 
-**`my-app` (root):**
-```
-found 0 vulnerabilities
-```
+Audit run 2026-12-23 at `285256f`, with `npm audit` (full) and `npm audit --omit=dev` (prod).
 
-**`my-app/server`:** 9 vulnerabilities (1 critical, 4 high, 2 moderate, 2 low)
-- Critical/high: `tar`, `node-gyp`, `make-fetch-happen`, `http-proxy-agent`,
-  `@tootallnate/once` — all transitive build-time deps of `sqlite3`'s native
-  module compilation (`node_modules/sqlite3` → `node-gyp` → ...), not part
-  of the running server's request path.
-- Moderate: `qs` (via `express` 4.22.2) — GHSA-x5fp-wj9c-mxmx /
-  GHSA-4mjr-xmp4-gh2g, a real runtime dependency. `npm audit fix` (no
-  `--force`) resolves it without a breaking change.
-- `npm audit fix --force` would bump `sqlite3` to `6.0.1` (breaking) to
-  clear the critical/high build-time chain — not applied here; flagged as a
-  should-note fast-follow, not blocking this PR.
+| Tree | Full | Prod (`--omit=dev`) | First run (2026-09-12) |
+|---|---|---|---|
+| `my-app` (root) | 1 critical (`shell-quote`, devDependency tooling) | 0 | 0 |
+| `my-app/server` | 16: 2 critical, 7 high, 5 moderate, 2 low | 14: 2 critical, 7 high, 3 moderate, 2 low | 9: 1 critical, 4 high, 2 moderate, 2 low |
+| `my-app/client` | 55: 4 critical, 28 high, 14 moderate, 9 low | 55 (same) | 30 |
 
-**`my-app/client`:** 30 vulnerabilities (9 low, 7 moderate, 14 high) — every
-one traces to `react-scripts`'s bundled build/dev toolchain (`jest`,
-`jsdom`, `webpack-dev-server`, `postcss` via nested transitive deps,
-`svgo`/`nth-check`, `underscore`/`jsonpath`/`bfj`). The actual shipped
-runtime dependencies (`react`, `react-dom`) report zero findings. Standard
-Create React App ecosystem debt; clearing it requires `--force` (a breaking
-`react-scripts` change) and is not warranted for this story.
+**`my-app/server`, runtime (prod) findings:**
+
+- `proxy-addr` 2.0.7, critical, IP spoofing via IPv4-mapped trust subnet (GHSA-jqcg-44mw-7w3h). Fix 2.0.8. This app does not use `req.ip` or trust-proxy, so exposure is low.
+- `body-parser` 1.20.8, high, DoS via trailing bytes after a compressed body (GHSA-27r3-jxmh-p828). Fix 1.20.9. `express.json` accepts gzip by default, so this is reachable.
+- `qs` 6.15.3, moderate. Fix 6.16.3.
+- `semver` 7.8.5, moderate, ReDoS. Fix 7.8.6.
+- `ip-address` 10.7.0, moderate. Fix 10.7.8.
+- `sqlite3` 5.1.7, high, with its `tar` chain (critical and high). These run at install time (node-gyp/prebuild), not in the request path. Clearing them requires `sqlite3` 6.0.1, a breaking change. **Deferred** (not in MF-3).
+
+A dry run of `npm audit fix` (non-breaking) in `my-app/server` lists 9 runtime bumps (`body-parser`, `qs`, `proxy-addr`, `semver`, `ip-address`, `brace-expansion`, `http-cache-semantics`) with no adds or removes and no change to `sqlite3`.
+
+**`my-app/client`:** all 55 findings are in the `react-scripts` dev toolchain (`webpack-dev-server`, `ws`, `websocket-driver`, `http-proxy-middleware`, `jest`, `jsdom`, `workbox`, and others). `--omit=dev` matches the full count because `react-scripts` sits under `dependencies`, so the "dev tooling" label is a classification, not a runtime fact. The shipped bundle does not contain these packages, and `react` and `react-dom` have no findings. Should-note S-8.
+
+**`my-app` root:** 1 critical (`shell-quote`) in devDependency tooling. Prod 0. Should-note alongside S-8.
+
+## 5. Must-Fix Items (OPEN)
+
+Each item is open until the developer's fix is re-verified. Acceptance criteria are the verification gate.
+
+### MF-1 — Client: validate the items fetch and show an explicit error (High)
+
+**Files:** `my-app/client/src/App.js` (`loadItems`, lines 18-34).
+
+**Required change:**
+- Check `r.ok` in the items fetch, as `loadCategories` already does.
+- On a non-2xx response or a network error, do not call `setItems` with the response body, and do not keep the previous filter's rows.
+- Show an explicit error message that is distinct from the "No items in this category." empty state.
+- Keep the stale-response sequence guard (`itemsSeq`) unchanged.
+
+**Acceptance criteria:**
+1. A new Playwright test stubs `GET /api/items*` with `page.route` to return HTTP 500 with `{"error":"Internal server error"}`. The test asserts that the page does not crash (the `h1` "Items" and the `#category-filter` select remain visible), that the error message is visible, and that the "No items in this category." text is not shown.
+2. A second test first loads a filtered view with items, then stubs the next `GET /api/items` (after selecting a different filter) with 500. It asserts that no `li` from the earlier filter remains visible.
+3. All existing specs in `app.spec.js` still pass.
+4. Verification must be run against the fixed code, not an earlier build. Record the Playwright result.
+
+### MF-2 — Test: make the R15(g) listen-gating check deterministic (Medium)
+
+**Files:** `my-app/tests/startup.spec.js` (R15(g), lines 9-41). Helper `my-app/tests/support/temp-server.js` if needed.
+
+**Required change:** hold an exclusive lock on the pre-migration DB from the test process for the duration of server spawn, so that the migration cannot complete. With the gate in place, the server must exit with status 1 and print `Fatal:` on stderr, and must not answer `GET /api/items` (or any route) with 2xx. The test asserts this. Do not rely on poll timing.
+
+Note: whether `node-sqlite3` fails fast or waits on the lock depends on its busy-timeout default. The developer must confirm the exact lock behavior before relying on it, and record it in the test comment.
+
+**Acceptance criteria:**
+1. On the current (gated) code, the R15(g) test passes in 10 consecutive full runs of `startup.spec.js`.
+2. Against a scratch copy of `server/index.js` with the gate removed (the ungated mutant, the same mutation used in review), the R15(g) test fails in 10 of 10 runs. A check that depends on timing is not acceptable; the outcome must be deterministic.
+3. R15(h) (missing parent directory, `Fatal:`, exit 1) still passes.
+4. The mutant copy and any temp DB are outside the repo (scratch directory only). No change to `server/index.js` is needed for this item.
+5. If the lock approach does not produce a deterministic failure for the ungated mutant, stop and report to the human before falling back to option (a) (relabel as a timing probe and record the detection rate in the test comment and the PR Known Limitations). Do not silently keep the timing version.
+
+### MF-3 — Dependencies: apply the non-breaking server audit fix (High)
+
+**Files:** `my-app/server/package-lock.json` only. No change to `my-app/server/package.json` and no new packages.
+
+**Required change:** run `npm audit fix` (no `--force`) in `my-app/server`. Scope is the 9 runtime bumps listed in section 4. `sqlite3` stays at 5.1.7. The `sqlite3` 6.0.1 major bump is deferred.
+
+**Acceptance criteria:**
+1. `npm audit --omit=dev` in `my-app/server` shows no `proxy-addr`, `body-parser`, `qs`, `semver`, or `ip-address` findings. The remaining prod findings are only the `sqlite3`/`tar` chain (install-time). Record the new counts.
+2. `package.json` is unchanged. `git diff --stat` for the fix touches `package-lock.json` only.
+3. `sqlite3` version in `node_modules` remains 5.1.7.
+4. The full Playwright suite passes after the fix (both the shared webServer and `startup.spec.js`). Record the result.
+5. Express still serves `GET /api/items` and `POST /api/items` correctly (covered by the existing suite).
+
+### MF-4 — Documentation: correct the R16 filtered-timing claim and PR evidence (Medium, no code)
+
+**Files:** `docs/plans/impl-plan.md` (R16 row, line 46: "Keep FILTER_CATEGORY = 'Fruit' so the filtered timing is unchanged"), `workflow-state.md` Stage 5 notes for R16, and the PR Test Evidence (Stage 8).
+
+**Required change:** state that the filtered result set now contains 1,667 rows (up from about 1,000), because lowercase `fruit` rows also match. The old filtered baseline (26-28 ms, T12) is not comparable. Record the current NFR-1 numbers from a fresh run.
+
+**Acceptance criteria:**
+1. The impl-plan R16 row no longer says "unchanged" and names the 1,667-row result set.
+2. Recorded numbers come from a fresh load-test run, with the run's command and its DB path, and the run result (`NFR-1 PASSED` or `FAILED`).
+3. The PR Test Evidence section (Stage 8) carries the new numbers; the old T12 baseline is labeled as not comparable.
+
+## 6. Should-Note Items (acceptable to defer; record in PR Known Limitations or follow-up)
+
+- **S-1 Test isolation on the real `app.db`.** `app.spec.js` (except R14) uses the shared webServer on port 5000, which uses `server/db/app.db`. The FR-8 spec inserts raw rows into it (lines 237-253). Fixtures use unique keys. `load-test.js` defaults to `app.db` and would seed 10k rows into it. The unpaginated list makes a large `app.db` slow the suite. Not a must-fix: the agreed decision keeps the shared webServer untouched. Record as a Known Limitation.
+- **S-2 Test gaps.** No tests for the R8 stale guard or the categories fallback, the `ALTER` migration-failure path (R15(h) covers only open failure), `addItem` network failure, or `DELETE` of a non-existent ID. `retries: 1` in `playwright.config.js` can mask timing-sensitive failures.
+- **S-3 Load-test error path.** `load-test.js` calls `db.close()` at line 138 and again in the `catch` at line 173. The second close throws an uncaught `SQLITE_MISUSE` (reproduced). Fix: track a closed flag, or pass a callback. Also: no assertion on row or group counts; seed is skipped when `DB_PATH` already has 10k rows (so case variants may be absent); the timed server is not checked to read the seeded DB.
+- **S-4 `DB_PATH` honored in every environment** (`index.js` line 14). Consider gating on `NODE_ENV=test`. Also `name` has no length cap (not in requirements).
+- **S-5 Client error handling, low items.** `addItem` (App.js 77-95) has no `try/catch` for network failure. `deleteItem` (97-101) ignores response status.
+- **S-6 Test titles use internal task IDs** (T8, R10, R11(c), "Stage 7 traceability gaps"). Prefer requirement IDs for PR reviewers.
+- **S-7 DRY.** Category type check duplicated (`index.js` 69 and 114); `'Uncategorized'` literal in five places (`index.js` 50, 75, 125; `load-test.js` 17, 58); migration copy in `load-test.js` (documented). A shared helper and a `DEFAULT_CATEGORY` constant would remove them.
+- **S-8 Client dev-toolchain audit.** 55 findings, 4 critical, all in `react-scripts` dev tooling. Not in the shipped bundle. The dev server is exposed on any network the developer runs it on. Root `shell-quote` critical is devDependency tooling. Record the counts in PR Known Limitations.
+- **S-9 Server `sqlite3` 6.0.1 major bump and `tar` chain.** Install-time only; deferred until a breaking-change story.
+- **S-10 DELETE of a non-existent or non-numeric ID** returns `200 {deleted:0}`. Behaves as today; untested. Note in PR.
+
+## 7. Fixes Applied
+
+None yet. MF-1, MF-2, MF-3 and the MF-4 documentation change are open. The developer agent will apply them as separate commits, and this section will be filled in with commit references after re-verification.
+
+## 8. Approvals
+
+Recorded in `.claude/rules/workflow-state.md` (Approvals table, stage `code-review` re-run).
