@@ -1,6 +1,6 @@
 # Code Review: ITEMS-101 — Categorize and Filter Items (re-run, rev 2)
 
-**Status:** Findings agreed with human on 2026-12-23. Re-verification on 2026-12-23 (section 7): **MF-1 Closed.** MF-2 **Open** (criterion 1 fails under the default parallel config). MF-3 **Open** pending explicit human acceptance of the documented `qs` deviation. MF-4 **Open** until Stage 8's PR Test Evidence carries the numbers. **Stage 6 is not complete.**
+**Status:** Findings agreed with human on 2026-12-23. Re-verification on 2026-12-23 (section 7): **MF-1 Closed. MF-3 Closed** (with `qs` recorded as a known limitation, human-accepted). **MF-2 Open**: reopened for root-cause investigation of a concurrency flake (2 of 20 default-config test runs failed; 10 of 10 with one worker). **MF-4 Open** until Stage 8's PR Test Evidence carries the numbers. **Stage 6 is not complete** until MF-2 and MF-4 close.
 **Reviewed:** `my-app/server`, `my-app/client`, `my-app/tests`, `my-app/server/scripts` (as of commit `285256f`, branch `rerun/items-101-e2e`). Diff reviewed: `692dfc1..285256f` (R1-R16, 6 files, +471 / -64).
 **Supersedes:** the first-run review of 2026-09-12 (`764bc4d`, fixes `64e4948`). That version stays in git history.
 
@@ -157,7 +157,16 @@ Re-verified on 2026-12-23 at HEAD `e9f9eeb` (all four fix commits present; `serv
 
 Code check (`App.js`): `if (!r.ok) throw` (line 27), and the catch clears rows and sets the error (lines 37-42). `loadCategories` still checks `r.ok`. `itemsSeq` unchanged.
 
-### MF-2 — commit `f060262` — OPEN (criterion 1 FAILS)
+### MF-2 — commit `f060262` — OPEN (reopened: root-cause investigation, not serial mode)
+
+Human decision (2026-12-23): investigate the root cause. Serial mode (`mode: 'serial'`) is **not** an accepted fix. The developer commits the fix; this item re-verifies after that commit.
+
+Flake evidence:
+- Default config (parallel workers, `--repeat-each=10`, R15 tests): 2 of 20 test runs failed, both R15(g), at repeats 6 and 7, at `expect(accepted).toBe(false)` (startup.spec.js line 70). The `code === 1` and `Fatal:` assertions passed in those runs.
+- Single worker (`--workers=1`, `-g R15(g)`, `--repeat-each=10`): 10 of 10 passed.
+- A closed port accepted 0 of 2000 probes, so the accepted connection was a real listener on that port while the gated child was still alive (the child had already exited with `Fatal:`). The mechanism is not yet identified. Candidate: a port reused across parallel `freePort()` calls in `temp-server.js`. Unconfirmed.
+
+Criterion table (unchanged from the earlier run):
 
 | Criterion | Result | Evidence |
 |---|---|---|
@@ -167,9 +176,13 @@ Code check (`App.js`): `if (!r.ok) throw` (line 27), and the catch clears rows a
 | 4. Mutant and temp DB stay outside the repo | PASS | Mutant lives in scratch. No repo change to `server/index.js`. |
 | 5. Lock behavior confirmed | PASS (indirect) | Gated tests pass; the commit states SQLITE_BUSY after about 2 s. I did not separately time the busy wait. |
 
-**Reason open:** criterion 1 is the default test config, not a single-worker config. Options for the developer, decided with the human: (a) find and remove the port-reuse interference (for example, a per-spawn port reservation or a check that the listener on the port is the spawned child), or (b) mark the R15 tests `mode: 'serial'` so they never run concurrently. Option (b) passed 10 of 10 in this check, but it is a workaround, so the human should choose it. Re-verify with the default config, 10 consecutive runs.
+**Reason open:** criterion 1 fails under the default parallel config. Required: identify the root cause of the concurrency-dependent accept, fix it in the test code (for example, a per-spawn port reservation or a check that the listener on the port is the spawned child), and re-verify under the default config with 10 consecutive full runs. Serial mode is not an accepted fix.
 
-### MF-3 — commit `58173a7` — OPEN pending human acceptance of the `qs` deviation
+**Closing criteria (for re-verification):** criterion 1 passes under the default config (10 consecutive full runs, no R15(g) failure); criteria 2-5 still pass.
+
+### MF-3 — commit `58173a7` — CLOSED (human accepted the documented `qs` limitation)
+
+Human decision (2026-12-23): ACCEPT the documented `qs` limitation. Close MF-3 with `qs` recorded as a known limitation. Reason: `express@4.22.2` pins `qs` to `~6.15.1`; the override was declined.
 
 | Criterion | Result | Evidence |
 |---|---|---|
@@ -183,7 +196,7 @@ Current server audit: prod 9 (1 critical `tar`, 4 high in the `sqlite3`/`node-gy
 
 **Known limitation (for the PR):** `qs` moderate (GHSA-x5fp-wj9c-mxmx, GHSA-6pq8-jhm2-2vcw, GHSA-4mjr-xmp4-gh2g) remains in the server runtime tree because `express@4.22.2` pins `qs` to `~6.15.1`. Reason: the only non-breaking clearing path needs an express upgrade or an override, and the human declined the override in this round. The affected code path is the query-string parser; this app passes `category` as a single string, and arrays are rejected with 400 (covered by the repeated-param spec). Re-check on the next express release.
 
-**Status:** criteria 2-5 pass; criterion 1 fails only on the human-declined `qs` override. Not closed until the human explicitly accepts this deviation as the closing condition. If accepted, mark Closed.
+**Status: CLOSED.** Criteria 2-5 pass. Criterion 1 is met except for `qs`, which is recorded above as a known limitation and was accepted by the human.
 
 ### MF-4 — commit `e9f9eeb` — OPEN until Stage 8 carries the numbers
 
@@ -200,12 +213,12 @@ Current server audit: prod 9 (1 critical `tar`, 4 high in the `sqlite3`/`node-gy
 | MF | Commit | Status |
 |---|---|---|
 | MF-1 | `54c88f2` | **Closed** |
-| MF-2 | `f060262` | **Open**: criterion 1 fails under the default parallel config (2 of 10 runs). Not reproduced single-worker (10 of 10). |
-| MF-3 | `58173a7` | **Open pending human acceptance** of the `qs` deviation (criteria 2-5 pass). |
+| MF-2 | `f060262` | **Open (reopened)**: root-cause fix required. Default config 2 of 20 test runs failed (R15(g)); one worker 10 of 10 passed. Serial mode not accepted. |
+| MF-3 | `58173a7` | **Closed**: `qs` accepted as a known limitation (human decision). |
 | MF-4 | `e9f9eeb` | **Open until Stage 8** PR Test Evidence (criteria 1-2 pass). |
 
-Stage 6 is **not complete**. Should-notes S-1 to S-10 are unchanged and remain recorded for the PR.
+Stage 6 is **not complete**: MF-2 and MF-4 remain open. Should-notes S-1 to S-10 are unchanged and remain recorded for the PR.
 
 ## 9. Approvals
 
-Recorded in `.claude/rules/workflow-state.md` (Approvals table): the 2026-12-23 findings agreement (row 6) and the re-verification row (row 6b), quoting the coordinator's decisions.
+Recorded in `.claude/rules/workflow-state.md` (Approvals table): the 2026-12-23 findings agreement (row 6), the re-verification row (row 6b), and the decision row (row 6c) that closes MF-1 and MF-3, reopens MF-2, and keeps MF-4 open.
