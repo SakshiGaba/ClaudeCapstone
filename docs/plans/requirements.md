@@ -18,7 +18,7 @@ belong to a specific group instead of scrolling through one long flat list.
 | 3 | What happens when the active filter's category has zero items left? | **Show an empty state; do not auto-clear the filter.** The user stays on the selected category and sees a "no items" message until they change or clear the filter. (Carried from prior clarification.) |
 | 4 | How to backfill category for pre-existing rows? | **Schema migration with a SQL-level default.** The `category` column is added with `DEFAULT 'Uncategorized'`, so existing rows are backfilled at the database level. (Carried from prior clarification.) |
 | 5 | Should a whitespace-only category be rejected (story AC: "the request is rejected with a clear validation message") or defaulted? | **Default to `"Uncategorized"`** (FR-7 as written). Do not reject. The story's acceptance criterion on whitespace-only input is superseded by this decision. *Human decision, revision 2 (2026-12-23).* |
-| 6 | When the filter dropdown shows categories that differ only by case (e.g. `"Work"` and `"work"`), how many options appear? | **One option per category, ignoring case, using the first-seen spelling.** See FR-2. *Human decision, revision 2 (2026-12-23).* |
+| 6 | When the filter dropdown shows categories that differ only by case (e.g. `"Work"` and `"work"`), how many options appear? | **One option per category, ignoring case, using the first-seen spelling.** See FR-2. *Clarified at Stage 3 design review (2026-12-23): the label is the spelling of the newest item, as displayed.* *Human decision, revision 2 (2026-12-23).* |
 | 7 | Is the 50-character limit counted before or after trimming? | **After trimming** (FR-7 as written). *Human decision, revision 2 (2026-12-23).* |
 
 ## 3. Functional Requirements
@@ -32,7 +32,8 @@ belong to a specific group instead of scrolling through one long flat list.
 ### FR-2 — Case-insensitive category identity
 - Category comparisons (for filtering and for applying the default) are case-insensitive.
 - The category is stored as originally typed (preserving the user's casing for display), but all matching/filtering logic normalizes case before comparing.
-- The filter dropdown shows exactly one option per category, deduplicated case-insensitively. The option label uses the first-seen spelling of that category in the item list as displayed (see Q6). Selecting that option filters by the category regardless of which casing was stored.
+- The filter dropdown shows exactly one option per category, deduplicated case-insensitively. The option label uses the spelling of the newest item (highest id) in that category (see Q6, as clarified at the Stage 3 design review). The label can change as items are added. Selecting that option filters by the category regardless of which casing was stored.
+- **Known limitation (note added at Stage 3):** case-insensitive matching is ASCII-only, so `"Ärger"` and `"ärger"` are two categories and show as two options. This is an accepted deviation from the literal wording of this requirement, recorded in `architecture.md` §8.1 and to appear in the PR's Known Limitations.
 
 ### FR-3 — Filter items by category
 - `GET /api/items` accepts an optional `category` query parameter.
