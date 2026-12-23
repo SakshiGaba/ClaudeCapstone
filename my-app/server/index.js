@@ -7,53 +7,52 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const db = new sqlite3.Database(path.join(__dirname, 'db', 'app.db'));
-
-db.serialize(() => {
-  db.run(`CREATE TABLE IF NOT EXISTS items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
-  )`, (err) => {
-    if (err) {
-      console.error('Fatal: failed to create items table:', err.message);
-      process.exit(1);
-    }
-  });
-
-  const createCategoryIndex = () => {
-    db.run(
-      'CREATE INDEX IF NOT EXISTS idx_items_category_lower ON items (LOWER(category))',
-      (err) => {
-        if (err) {
-          console.error('Fatal: failed to create category index:', err.message);
-          process.exit(1);
-        }
-      }
-    );
-  };
-
-  db.all('PRAGMA table_info(items)', [], (err, columns) => {
-    if (err) {
-      console.error('Fatal: failed to read items table schema:', err.message);
-      process.exit(1);
-    }
-    const hasCategory = columns.some((col) => col.name === 'category');
-    if (hasCategory) {
-      createCategoryIndex();
-    } else {
-      db.run(
-        `ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized'`,
-        (err) => {
-          if (err) {
-            console.error('Fatal: failed to add category column:', err.message);
-            process.exit(1);
-          }
-          createCategoryIndex();
-        }
-      );
-    }
-  });
+// Opens the DB, then runs migrations. The server only starts listening from
+// onMigrated (below), so no request can be served before migration completes.
+const db = new sqlite3.Database(path.join(__dirname, 'db', 'app.db'), (err) => {
+  if (err) {
+    console.error('Fatal: failed to open database:', err.message);
+    process.exit(1);
+  }
+  runMigrations(onMigrated);
 });
+
+// Single completion point: every step reports through done(err) and done is
+// called exactly once. done(err) must be the only path to app.listen.
+function ensureCategoryIndex(done) {
+  db.run(
+    'CREATE INDEX IF NOT EXISTS idx_items_category_lower ON items (LOWER(category))',
+    (err) => {
+      if (err) return done(new Error('failed to create category index: ' + err.message));
+      done(null);
+    }
+  );
+}
+
+function runMigrations(done) {
+  db.serialize(() => {
+    db.run(`CREATE TABLE IF NOT EXISTS items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL
+    )`, (err) => {
+      if (err) return done(new Error('failed to create items table: ' + err.message));
+
+      db.all('PRAGMA table_info(items)', [], (err, columns) => {
+        if (err) return done(new Error('failed to read items table schema: ' + err.message));
+        const hasCategory = columns.some((col) => col.name === 'category');
+        if (hasCategory) return ensureCategoryIndex(done);
+
+        db.run(
+          `ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized'`,
+          (err) => {
+            if (err) return done(new Error('failed to add category column: ' + err.message));
+            ensureCategoryIndex(done);
+          }
+        );
+      });
+    });
+  });
+}
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -132,4 +131,11 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+
+function onMigrated(err) {
+  if (err) {
+    console.error('Fatal:', err.message);
+    process.exit(1);
+  }
+  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+}
