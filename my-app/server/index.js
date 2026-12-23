@@ -9,7 +9,11 @@ app.use(express.json());
 
 // Opens the DB, then runs migrations. The server only starts listening from
 // onMigrated (below), so no request can be served before migration completes.
-const db = new sqlite3.Database(path.join(__dirname, 'db', 'app.db'), (err) => {
+// DB_PATH is a test-only override (startup tests use a temp DB). The shared
+// Playwright webServer does not set it, so the default path is used.
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'db', 'app.db');
+
+const db = new sqlite3.Database(DB_PATH, (err) => {
   if (err) {
     console.error('Fatal: failed to open database:', err.message);
     process.exit(1);
