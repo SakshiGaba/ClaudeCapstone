@@ -251,3 +251,44 @@ test('a pre-existing row without an explicit category is backfilled to Uncategor
   const data = await res.json();
   expect(data.find((item) => item.name === name)?.category).toBe('Uncategorized');
 });
+
+// R10: case-variant dropdown. One option per case-insensitive group, labeled with
+// the newest spelling, and selecting it filters every variant (NFR-4 case-variant, FR-2).
+test('R10: case-variant categories show one dropdown option labeled with the newest spelling', async ({
+  page,
+  request,
+}) => {
+  const base = unique('R10Work');
+  const lower = base.toLowerCase();
+  const upper = base.toUpperCase();
+  const nameA = unique('R10-A');
+  const nameB = unique('R10-B');
+  const nameC = unique('R10-C');
+
+  // Seed: Mixed-case first, then lowercase (newest).
+  await request.post('/api/items', { data: { name: nameA, category: base } });
+  await request.post('/api/items', { data: { name: nameB, category: lower } });
+
+  await page.goto('/');
+  const option = page.locator(`#category-filter option[value="${lower}"]`);
+  await expect(option).toHaveCount(1);
+  await expect(option).toHaveText(lower);
+
+  await page.selectOption('#category-filter', lower);
+  await expect(page.locator('li', { hasText: nameA })).toBeVisible();
+  await expect(page.locator('li', { hasText: nameB })).toBeVisible();
+
+  // Adding an uppercase variant while the filter is active relabels the option
+  // to the newest spelling; the selection still filters all three rows.
+  await page.fill('input[placeholder="New item name"]', nameC);
+  await page.fill('input[placeholder="Category (optional)"]', upper);
+  await page.click('button:has-text("Add")');
+  await expect(page.locator('li', { hasText: nameC })).toBeVisible();
+
+  await expect(option).toHaveCount(1);
+  await expect(option).toHaveText(upper);
+  await expect(page.locator('#category-filter')).toHaveValue(lower);
+  await expect(page.locator('li', { hasText: nameA })).toBeVisible();
+  await expect(page.locator('li', { hasText: nameB })).toBeVisible();
+  await expect(page.locator('li', { hasText: nameC })).toBeVisible();
+});
