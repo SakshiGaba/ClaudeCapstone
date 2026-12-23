@@ -1,7 +1,8 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 
-const DB_PATH = path.join(__dirname, '..', 'db', 'app.db');
+// DB_PATH override lets the run use a fresh scratch DB instead of app.db.
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'db', 'app.db');
 const TARGET_ITEM_COUNT = 10000;
 const CATEGORIES = [
   'Fruit',
@@ -15,6 +16,9 @@ const CATEGORIES = [
   'Office',
   'Uncategorized',
 ];
+// Case-variant spellings are seeded alongside the canonical ones so the
+// /api/categories dedupe path (GROUP BY LOWER) runs against mixed-case data.
+const SEED_CATEGORIES = [...CATEGORIES, 'fruit', 'TOOLS'];
 const FILTER_CATEGORY = CATEGORIES[0];
 const RESPONSE_THRESHOLD_MS = 200;
 const REQUEST_REPEATS = 5;
@@ -77,7 +81,7 @@ function seedItems(count) {
       db.run('BEGIN TRANSACTION');
       const stmt = db.prepare('INSERT INTO items (name, category) VALUES (?, ?)');
       for (let i = 0; i < count; i++) {
-        stmt.run(`Load Test Item ${i}`, CATEGORIES[i % CATEGORIES.length]);
+        stmt.run(`Load Test Item ${i}`, SEED_CATEGORIES[i % SEED_CATEGORIES.length]);
       }
       stmt.finalize((err) => {
         if (err) return reject(err);
@@ -140,6 +144,7 @@ async function main() {
     `GET /api/items?category=${FILTER_CATEGORY} (filtered)`,
     `${BASE_URL}/api/items?category=${encodeURIComponent(FILTER_CATEGORY)}`
   );
+  const categories = await timeEndpoint('GET /api/categories (dropdown)', `${BASE_URL}/api/categories`);
 
   console.log(`\nNFR-1 threshold: < ${RESPONSE_THRESHOLD_MS}ms per response, table size ${total}.`);
 
@@ -150,13 +155,16 @@ async function main() {
   if (filtered.avg >= RESPONSE_THRESHOLD_MS) {
     failures.push(`Filtered average ${filtered.avg.toFixed(2)}ms >= ${RESPONSE_THRESHOLD_MS}ms`);
   }
+  if (categories.avg >= RESPONSE_THRESHOLD_MS) {
+    failures.push(`Categories average ${categories.avg.toFixed(2)}ms >= ${RESPONSE_THRESHOLD_MS}ms`);
+  }
 
   if (failures.length > 0) {
     console.error('\nNFR-1 FAILED:');
     failures.forEach((f) => console.error(` - ${f}`));
     process.exitCode = 1;
   } else {
-    console.log('\nNFR-1 PASSED: both unfiltered and filtered queries averaged under the threshold.');
+    console.log('\nNFR-1 PASSED: unfiltered, filtered, and categories queries averaged under the threshold.');
   }
 }
 

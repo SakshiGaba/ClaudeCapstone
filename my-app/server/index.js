@@ -7,53 +7,56 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const db = new sqlite3.Database(path.join(__dirname, 'db', 'app.db'));
+// Opens the DB, then runs migrations. The server only starts listening from
+// onMigrated (below), so no request can be served before migration completes.
+// DB_PATH is a test-only override (startup tests use a temp DB). The shared
+// Playwright webServer does not set it, so the default path is used.
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'db', 'app.db');
 
-db.serialize(() => {
-  db.run(`CREATE TABLE IF NOT EXISTS items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
-  )`, (err) => {
-    if (err) {
-      console.error('Fatal: failed to create items table:', err.message);
-      process.exit(1);
-    }
-  });
-
-  const createCategoryIndex = () => {
-    db.run(
-      'CREATE INDEX IF NOT EXISTS idx_items_category_lower ON items (LOWER(category))',
-      (err) => {
-        if (err) {
-          console.error('Fatal: failed to create category index:', err.message);
-          process.exit(1);
-        }
-      }
-    );
-  };
-
-  db.all('PRAGMA table_info(items)', [], (err, columns) => {
-    if (err) {
-      console.error('Fatal: failed to read items table schema:', err.message);
-      process.exit(1);
-    }
-    const hasCategory = columns.some((col) => col.name === 'category');
-    if (hasCategory) {
-      createCategoryIndex();
-    } else {
-      db.run(
-        `ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized'`,
-        (err) => {
-          if (err) {
-            console.error('Fatal: failed to add category column:', err.message);
-            process.exit(1);
-          }
-          createCategoryIndex();
-        }
-      );
-    }
-  });
+const db = new sqlite3.Database(DB_PATH, (err) => {
+  if (err) {
+    console.error('Fatal: failed to open database:', err.message);
+    process.exit(1);
+  }
+  runMigrations(onMigrated);
 });
+
+// Single completion point: every step reports through done(err) and done is
+// called exactly once. done(err) must be the only path to app.listen.
+function ensureCategoryIndex(done) {
+  db.run(
+    'CREATE INDEX IF NOT EXISTS idx_items_category_lower ON items (LOWER(category))',
+    (err) => {
+      if (err) return done(new Error('failed to create category index: ' + err.message));
+      done(null);
+    }
+  );
+}
+
+function runMigrations(done) {
+  db.serialize(() => {
+    db.run(`CREATE TABLE IF NOT EXISTS items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL
+    )`, (err) => {
+      if (err) return done(new Error('failed to create items table: ' + err.message));
+
+      db.all('PRAGMA table_info(items)', [], (err, columns) => {
+        if (err) return done(new Error('failed to read items table schema: ' + err.message));
+        const hasCategory = columns.some((col) => col.name === 'category');
+        if (hasCategory) return ensureCategoryIndex(done);
+
+        db.run(
+          `ALTER TABLE items ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized'`,
+          (err) => {
+            if (err) return done(new Error('failed to add category column: ' + err.message));
+            ensureCategoryIndex(done);
+          }
+        );
+      });
+    });
+  });
+}
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -66,16 +69,39 @@ app.get('/api/items', (req, res) => {
   if (category !== undefined && typeof category !== 'string') {
     return res.status(400).json({ error: 'Category must be a single string value' });
   }
-  const sql = category !== undefined
+  // Trim the filter (Q5). A blank filter matches the Uncategorized rows, the same
+  // value POST stores for a blank category, rather than returning an empty list.
+  const filterCategory = category !== undefined
+    ? (category.trim() === '' ? 'Uncategorized' : category.trim())
+    : undefined;
+  const sql = filterCategory !== undefined
     ? 'SELECT * FROM items WHERE LOWER(category) = LOWER(?) ORDER BY id DESC'
     : 'SELECT * FROM items ORDER BY id DESC';
-  const params = category !== undefined ? [category] : [];
+  const params = filterCategory !== undefined ? [filterCategory] : [];
   db.all(sql, params, (err, rows) => {
     if (err) {
       console.error('GET /api/items failed:', err.message);
       return res.status(500).json({ error: 'Internal server error' });
     }
     res.json(rows);
+  });
+});
+
+// Distinct categories for the filter dropdown. Unfiltered and read-only: any
+// query params are ignored. One entry per ASCII-case-insensitive group, labeled
+// with the spelling of the newest (highest-id) item in that group (Q1, Q2).
+app.get('/api/categories', (req, res) => {
+  const sql = `SELECT i.category
+    FROM items i
+    JOIN (SELECT MAX(id) AS max_id FROM items GROUP BY LOWER(category)) m
+      ON i.id = m.max_id
+    ORDER BY LOWER(i.category)`;
+  db.all(sql, [], (err, rows) => {
+    if (err) {
+      console.error('GET /api/categories failed:', err.message);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+    res.json(rows.map((row) => row.category));
   });
 });
 
@@ -92,7 +118,8 @@ app.post('/api/items', (req, res) => {
     return res.status(400).json({ error: 'Name is required' });
   }
   const trimmedCategory = category !== undefined ? category.trim() : '';
-  if (trimmedCategory.length > 50) {
+  // Count code points, not UTF-16 units, so emoji count as one character (FR-7, Q6).
+  if ([...trimmedCategory].length > 50) {
     return res.status(400).json({ error: 'Category must be 50 characters or fewer' });
   }
   const finalCategory = trimmedCategory === '' ? 'Uncategorized' : trimmedCategory;
@@ -132,4 +159,11 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+
+function onMigrated(err) {
+  if (err) {
+    console.error('Fatal:', err.message);
+    process.exit(1);
+  }
+  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+}
