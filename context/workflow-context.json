@@ -6,12 +6,13 @@
     "source": "docs/plans/ITEMS-101-user-story.docx"
   },
   "appRoot": "my-app",
-  "currentStage": 7,
-  "currentStageName": "Verification",
-  "status": "stage 7 complete, awaiting Stage 8 PR draft approval",
+  "currentStage": 8,
+  "currentStageName": "PR",
+  "status": "complete",
   "pullRequest": {
-    "number": 1,
-    "url": "https://github.com/SakshiGaba/ClaudeCapstone/pull/1"
+    "number": 3,
+    "url": "https://github.com/SakshiGaba/ClaudeCapstone/pull/3",
+    "note": "Follow-up to PR #1 (merged). Feature branch feature/items-101-rerun-fixes."
   },
   "artifacts": {
     "requirements": "docs/plans/requirements.md",

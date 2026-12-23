@@ -232,3 +232,9 @@ before Stage 1, as it should have). To open a genuine PR:
 | Stage | Artifact | Status | Commit |
 |---|---|---|---|
 | 7. Verification (re-run) | `docs/plans/verification-report.md` | ✅ Complete — 30/30 suite (2 runs), 3 gap tests added, I-1 to I-4 fixed, approved PR inputs | `0dab1b8` |
+
+## Stage 8 (PR) — complete
+
+| Stage | Artifact | Status | Commit |
+|---|---|---|---|
+| 8. PR (re-run) | [PR #3](https://github.com/SakshiGaba/ClaudeCapstone/pull/3) from `feature/items-101-rerun-fixes` (app-code delta, commit 67d271e) | ✅ Opened by the human | — |
