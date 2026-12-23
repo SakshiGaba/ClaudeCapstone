@@ -445,3 +445,38 @@ test('R14: a 50-emoji category is accepted (201) and a 51-emoji category is reje
     removeTempDir(dir);
   }
 });
+
+// MF-1: a failed GET /api/items shows an explicit error. It must not blank the
+// page, show the empty-state text, or keep rows from another filter. The API is
+// stubbed with page.route, so these tests write nothing to the DB.
+const jsonRoute = (status, body) => (route) =>
+  route.fulfill({ status, contentType: 'application/json', body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+test('MF-1(a): a 500 from GET /api/items on initial load shows an error, not the empty state', async ({ page }) => {
+  await page.route((url) => url.pathname === '/api/items', jsonRoute(500, { error: 'Internal server error' }));
+  await page.route((url) => url.pathname === '/api/categories', jsonRoute(200, ['Work']));
+
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toHaveText('Could not load items. Please try again.');
+  await expect(page.locator('h1')).toHaveText('Items');
+  await expect(page.locator('#category-filter')).toBeVisible();
+  await expect(page.getByText('No items in this category.')).toHaveCount(0);
+  await expect(page.getByText('No items yet. Add one above.')).toHaveCount(0);
+});
+
+test('MF-1(b): a 500 after a filter change clears the earlier filter rows and shows an error', async ({ page }) => {
+  const homeRow = [{ id: 1, name: 'MF1-stub-home', category: 'Home' }];
+  await page.route((url) => url.pathname === '/api/categories', jsonRoute(200, ['Home', 'Work']));
+  await page.route((url) => url.pathname === '/api/items' && !url.searchParams.has('category'), jsonRoute(200, homeRow));
+  await page.route((url) => url.pathname === '/api/items' && url.searchParams.get('category') === 'home', jsonRoute(200, homeRow));
+  await page.route((url) => url.pathname === '/api/items' && url.searchParams.get('category') === 'work', jsonRoute(500, { error: 'Internal server error' }));
+
+  await page.goto('/');
+  await page.selectOption('#category-filter', { value: 'home' });
+  await expect(page.locator('li', { hasText: 'MF1-stub-home' })).toBeVisible();
+
+  await page.selectOption('#category-filter', { value: 'work' });
+  await expect(page.getByRole('alert')).toHaveText('Could not load items. Please try again.');
+  await expect(page.locator('li', { hasText: 'MF1-stub-home' })).toHaveCount(0);
+  await expect(page.locator('#category-filter')).toHaveValue('work');
+});

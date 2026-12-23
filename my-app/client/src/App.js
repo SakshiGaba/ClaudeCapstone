@@ -9,6 +9,7 @@ function App() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [addError, setAddError] = useState('');
+  const [itemsError, setItemsError] = useState('');
   // Latest active filter, read by refreshes that run after an await (add, delete).
   const filterRef = useRef('');
   // Sequence numbers: only the newest request of each kind may update state (Flow B step 6).
@@ -22,14 +23,22 @@ function App() {
         ? `/api/items?category=${encodeURIComponent(activeFilter)}`
         : '/api/items';
     fetch(url)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('items request failed');
+        return r.json();
+      })
       .then((data) => {
         if (seq !== itemsSeq.current) return; // a newer filter or refresh has started
         setItems(data);
+        setItemsError('');
         setLoading(false);
       })
       .catch(() => {
-        if (seq === itemsSeq.current) setLoading(false);
+        if (seq !== itemsSeq.current) return;
+        // A failed load never shows another request's rows: clear them and show an error.
+        setItems([]);
+        setItemsError('Could not load items. Please try again.');
+        setLoading(false);
       });
   };
 
@@ -132,6 +141,8 @@ function App() {
 
       {loading ? (
         <p>Loading...</p>
+      ) : itemsError ? (
+        <p role="alert" className="items-error">{itemsError}</p>
       ) : items.length === 0 ? (
         filter !== '' ? (
           <p>No items in this category.</p>
