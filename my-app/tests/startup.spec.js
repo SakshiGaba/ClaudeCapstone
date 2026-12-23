@@ -3,7 +3,7 @@
 const { test, expect } = require('@playwright/test');
 const net = require('net');
 const path = require('path');
-const { makeTempDir, removeTempDir, spawnServer } = require('./support/temp-server');
+const { makeTempDir, removeTempDir, spawnServer, firstSuccessfulGet } = require('./support/temp-server');
 
 const sqlite3 = require(path.join(__dirname, '..', 'server', 'node_modules', 'sqlite3')).verbose();
 
@@ -73,6 +73,30 @@ test('R15(g): a pre-migration DB locked during migration gives exit 1 with Fatal
       await runSql(locker, 'ROLLBACK').catch(() => {});
       await closeDb(locker);
     }
+    if (server) await server.stop();
+    removeTempDir(dir);
+  }
+});
+
+// gap-3 (FR-8, NFR-3): the server migrates a pre-migration DB (old schema, one row).
+// The first successful response returns the row with category "Uncategorized". This
+// checks the backfill through the server. It is separate from R15(g), which checks the gate.
+test('gap-3 (FR-8, NFR-3): a pre-migration row is returned with category Uncategorized on the first successful response', async () => {
+  const dir = makeTempDir();
+  const dbPath = path.join(dir, 'pre-migration.db');
+  let server;
+  try {
+    const seed = await openDb(dbPath);
+    await runSql(seed, 'CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)');
+    await runSql(seed, "INSERT INTO items (name) VALUES ('pre-migration row')");
+    await closeDb(seed);
+
+    server = await spawnServer({ dbPath });
+    const res = await firstSuccessfulGet(server, '/api/items');
+    const rows = await res.json();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: 'pre-migration row', category: 'Uncategorized' });
+  } finally {
     if (server) await server.stop();
     removeTempDir(dir);
   }
