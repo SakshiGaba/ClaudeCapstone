@@ -4,14 +4,14 @@ function App() {
   const [items, setItems] = useState([]);
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
-  const [filter, setFilter] = useState('All');
+  const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [addError, setAddError] = useState('');
 
   const loadItems = (activeFilter = filter) => {
     const url =
-      activeFilter && activeFilter !== 'All'
-        ? `/api/items?category=${encodeURIComponent(activeFilter)}`
+      activeFilter
+        ?`/api/items?category=${encodeURIComponent(activeFilter)}`
         : '/api/items';
     fetch(url)
       .then((r) => r.json())
@@ -24,7 +24,7 @@ function App() {
 
   const filterOptions = useMemo(() => {
     const categories = new Set(items.map((item) => item.category));
-    if (filter !== 'All') categories.add(filter);
+    if (filter !== '') categories.add(filter);
     return Array.from(categories).sort();
   }, [items, filter]);
 
@@ -84,7 +84,7 @@ function App() {
       <div className="filter-control">
         <label htmlFor="category-filter">Filter by category:</label>
         <select id="category-filter" value={filter} onChange={handleFilterChange}>
-          <option value="All">All</option>
+          <option value="">All</option>
           {filterOptions.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -96,7 +96,7 @@ function App() {
       {loading ? (
         <p>Loading...</p>
       ) : items.length === 0 ? (
-        filter !== 'All' ? (
+        filter !== '' ? (
           <p>No items in this category.</p>
         ) : (
           <p>No items yet. Add one above.</p>
