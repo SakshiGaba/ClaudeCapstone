@@ -350,3 +350,37 @@ test('R11(e): the All option has value "" and shows all items', async ({ page, r
   await expect(page.locator('li', { hasText: nameA })).toBeVisible();
   await expect(page.locator('li', { hasText: nameB })).toBeVisible();
 });
+
+// R12: GET /api/categories contract (NFR-4 b; FR-2; Q1, Q2).
+test('R12: GET /api/categories returns one newest-spelling entry per group, sorted by LOWER, ignoring ?category', async ({
+  request,
+}) => {
+  const base = unique('R12Fruit');
+  const lower = base.toLowerCase();
+  const otherCat = unique('R12Tools');
+  // Mixed-case first, then lowercase: the lowercase spelling is the newest (highest id).
+  await request.post('/api/items', { data: { name: unique('R12-1'), category: base } });
+  await request.post('/api/items', { data: { name: unique('R12-2'), category: lower } });
+  await request.post('/api/items', { data: { name: unique('R12-3'), category: otherCat } });
+
+  const res = await request.get('/api/categories');
+  expect(res.status()).toBe(200);
+  const list = await res.json();
+  expect(Array.isArray(list)).toBe(true);
+  expect(list.every((s) => typeof s === 'string')).toBe(true);
+
+  const key = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  // One entry per case-insensitive group, labeled with the newest spelling.
+  expect(list.filter((s) => key(s) === lower)).toEqual([lower]);
+  expect(list.filter((s) => key(s) === key(otherCat))).toEqual([otherCat]);
+
+  // Sorted by LOWER (the server's ORDER BY LOWER(category)).
+  const keys = list.map(key);
+  expect(keys).toEqual([...keys].sort());
+
+  // Unaffected by a category query param.
+  const withParam = await request.get(`/api/categories?category=${encodeURIComponent(lower)}`);
+  expect(await withParam.json()).toEqual(list);
+  const noMatch = await request.get('/api/categories?category=no-such-category-r12');
+  expect(await noMatch.json()).toEqual(list);
+});
