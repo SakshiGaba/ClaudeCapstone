@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 function App() {
   const [items, setItems] = useState([]);
@@ -9,8 +9,14 @@ function App() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [addError, setAddError] = useState('');
+  // Latest active filter, read by refreshes that run after an await (add, delete).
+  const filterRef = useRef('');
+  // Sequence numbers: only the newest request of each kind may update state (Flow B step 6).
+  const itemsSeq = useRef(0);
+  const categoriesSeq = useRef(0);
 
-  const loadItems = (activeFilter = filter) => {
+  const loadItems = (activeFilter = filterRef.current) => {
+    const seq = ++itemsSeq.current;
     const url =
       activeFilter
         ? `/api/items?category=${encodeURIComponent(activeFilter)}`
@@ -18,20 +24,26 @@ function App() {
     fetch(url)
       .then((r) => r.json())
       .then((data) => {
+        if (seq !== itemsSeq.current) return; // a newer filter or refresh has started
         setItems(data);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        if (seq === itemsSeq.current) setLoading(false);
+      });
   };
 
-  // Dropdown source is the unfiltered server list. On failure the previous list is kept.
+  // Dropdown source is the unfiltered server list. On failure the previous list is kept (Q8).
   const loadCategories = () => {
+    const seq = ++categoriesSeq.current;
     fetch('/api/categories')
       .then((r) => {
         if (!r.ok) throw new Error('categories request failed');
         return r.json();
       })
-      .then((data) => setCategories(data))
+      .then((data) => {
+        if (seq === categoriesSeq.current) setCategories(data);
+      })
       .catch(() => {});
   };
 
@@ -56,6 +68,7 @@ function App() {
   const handleFilterChange = (e) => {
     const value = e.target.value;
     const option = filterOptions.find((o) => o.value === value);
+    filterRef.current = value;
     setFilter(value);
     setFilterLabel(option ? option.label : '');
     loadItems(value);
