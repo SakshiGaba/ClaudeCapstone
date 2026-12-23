@@ -211,3 +211,8 @@ before Stage 1, as it should have). To open a genuine PR:
 | R7 dropdown from /api/categories, ASCII key, union entry | ✅ Done | `54e95b6` | fresh-start Playwright 16/16; R9 spec update folded in |
 | R8 stale guard and categories fallback | ✅ Done | `df506a7` | browser-verified stale and fallback; not verified pre-R8 code; Playwright 16/16 fresh |
 | R9 spec key assertions (pulled into R7) | ✅ Done | `54e95b6` | app.spec.js lines 144, 228 |
+| R10 case-variant dropdown spec | ✅ Done | `590ce3c` | 17/17 |
+| R11 All sentinel and union specs | ✅ Done | `177d639` | 20/20 |
+| R12 categories API spec | ✅ Done | `61fdc19`, fix `c123554` | narrowed to own groups to remove a race; 23/23 |
+| R13 trim and blank mapping spec | ✅ Done | `b55462e` | 22/22 |
+| R14 code-point length spec | ✅ Done | `54c76bc` | 23/23 |
