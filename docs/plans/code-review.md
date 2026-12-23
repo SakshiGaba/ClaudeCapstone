@@ -1,6 +1,6 @@
 # Code Review: ITEMS-101 — Categorize and Filter Items (re-run, rev 2)
 
-**Status:** Findings agreed with human on 2026-12-23. Re-verification on 2026-12-23 (section 7): **MF-1 Closed. MF-3 Closed** (with `qs` recorded as a known limitation, human-accepted). **MF-2 Open**: reopened for root-cause investigation of a concurrency flake (2 of 20 default-config test runs failed; 10 of 10 with one worker). **MF-4 Open** until Stage 8's PR Test Evidence carries the numbers. **Stage 6 is not complete** until MF-2 and MF-4 close.
+**Status:** Findings agreed with human on 2026-12-23. Re-verification and decisions on 2026-12-23 (section 7): **MF-1 Closed. MF-2 Closed as a documented known limitation** (not a fix; concurrency flake in the R15(g) test). **MF-3 Closed** (`qs` recorded as a known limitation, human-accepted). **MF-4 Open, deferred to Stage 8** (PR Test Evidence does not exist yet). **Stage 6 is complete**, with MF-4 carried into Stage 8 by human decision.
 **Reviewed:** `my-app/server`, `my-app/client`, `my-app/tests`, `my-app/server/scripts` (as of commit `285256f`, branch `rerun/items-101-e2e`). Diff reviewed: `692dfc1..285256f` (R1-R16, 6 files, +471 / -64).
 **Supersedes:** the first-run review of 2026-09-12 (`764bc4d`, fixes `64e4948`). That version stays in git history.
 
@@ -157,11 +157,21 @@ Re-verified on 2026-12-23 at HEAD `e9f9eeb` (all four fix commits present; `serv
 
 Code check (`App.js`): `if (!r.ok) throw` (line 27), and the catch clears rows and sets the error (lines 37-42). `loadCategories` still checks `r.ok`. `itemsSeq` unchanged.
 
-### MF-2 — commit `f060262` — OPEN (reopened: root-cause investigation, not serial mode)
+### MF-2 — commit `f060262` — CLOSED as a documented known limitation (not a fix)
 
-Human decision (2026-12-23): investigate the root cause. Serial mode (`mode: 'serial'`) is **not** an accepted fix. The developer commits the fix; this item re-verifies after that commit.
+Human decision (2026-12-23): "MF-2: KNOWN LIMITATION. Close MF-2 as a documented limitation (not a fix)." An earlier instruction to find the root cause was superseded by this decision. Serial mode was not adopted.
 
-Flake evidence:
+**Disposition:** the R15(g) test can fail spuriously under parallel load. A failure is a false alarm about the listen gate, not a product defect. The gate itself is verified: the ungated mutant fails R15(g) 10 of 10.
+
+Evidence recorded:
+- **Lens review config (default workers):** 2 of 20 runs of `startup.spec.js` failed on the R15(g) accepted-connection assertion (`expect(accepted).toBe(false)`, line 70). The `code === 1` and `Fatal:` assertions passed in those runs. With `--workers=1`: 10 of 10 passed.
+- **Developer reproduction in this environment:** 20 of 20 focused runs and 20 of 20 full-suite runs passed (0 of 40 failed).
+- **Ruled out by the developer:** port reuse (2,000 sequential port reservations with no repeats; 500 concurrent trials with no reuse); shared temp paths (each test uses a unique `mkdtemp`); early lock release (the lock is held on the test's own connection for the whole server life); TCP self-connect (20,000 closed-port connects gave 0 self-connects).
+- **Unconfirmed candidate (a possibility, not a cause):** concurrent Playwright runs. The failing lens runs overlapped with developer suite runs on the same ports and the same `app.db`. Not verified.
+- **Mutant check:** the ungated server still fails R15(g) 10 of 10, so the test still detects gate removal.
+- **Risk:** the gated test can fail spuriously under parallel load. Treat such a failure as a false alarm about the gate, rerun it in isolation (`--workers=1`), and do not read it as a product defect.
+
+Earlier flake record (for traceability): 2 of 20 default-config runs failed, both R15(g), at repeats 6 and 7. A closed port accepted 0 of 2000 probes. The gated child had already exited with `Fatal:` when the accepted connection was seen.
 - Default config (parallel workers, `--repeat-each=10`, R15 tests): 2 of 20 test runs failed, both R15(g), at repeats 6 and 7, at `expect(accepted).toBe(false)` (startup.spec.js line 70). The `code === 1` and `Fatal:` assertions passed in those runs.
 - Single worker (`--workers=1`, `-g R15(g)`, `--repeat-each=10`): 10 of 10 passed.
 - A closed port accepted 0 of 2000 probes, so the accepted connection was a real listener on that port while the gated child was still alive (the child had already exited with `Fatal:`). The mechanism is not yet identified. Candidate: a port reused across parallel `freePort()` calls in `temp-server.js`. Unconfirmed.
@@ -176,9 +186,7 @@ Criterion table (unchanged from the earlier run):
 | 4. Mutant and temp DB stay outside the repo | PASS | Mutant lives in scratch. No repo change to `server/index.js`. |
 | 5. Lock behavior confirmed | PASS (indirect) | Gated tests pass; the commit states SQLITE_BUSY after about 2 s. I did not separately time the busy wait. |
 
-**Reason open:** criterion 1 fails under the default parallel config. Required: identify the root cause of the concurrency-dependent accept, fix it in the test code (for example, a per-spawn port reservation or a check that the listener on the port is the spawned child), and re-verify under the default config with 10 consecutive full runs. Serial mode is not an accepted fix.
-
-**Closing criteria (for re-verification):** criterion 1 passes under the default config (10 consecutive full runs, no R15(g) failure); criteria 2-5 still pass.
+**Closure:** criterion 1 is not met under default-worker load (the table above is the historical record). It is accepted as a known limitation, not fixed. Criteria 2-5 pass. Documented for the PR Known Limitations.
 
 ### MF-3 — commit `58173a7` — CLOSED (human accepted the documented `qs` limitation)
 
@@ -206,19 +214,19 @@ Current server audit: prod 9 (1 critical `tar`, 4 high in the `sqlite3`/`node-gy
 | 2. Numbers from a fresh run, with command, DB path, and result | PASS | Commit `e9f9eeb` records the command (`DB_PATH=<scratch>/load.db`, `LOAD_TEST_BASE_URL=http://localhost:5910`), the results (unfiltered 109.81 ms, filtered 23.75 ms over 1,667 rows, categories 11.27 ms), and `NFR-1 PASSED`. I did not reproduce those exact values. My own scratch run gave 122.96 ms, 30.65 ms, and 11.62 ms, all under the threshold, which is within normal variance. |
 | 3. PR Test Evidence carries the same numbers, with the T12 baseline marked not comparable | DEFERRED | No PR Test Evidence section exists yet (Stage 8). Cannot be verified now. |
 
-**Status:** criteria 1-2 pass. Criterion 3 can only be checked at Stage 8, so MF-4 stays open until then.
+**Status: OPEN, deferred to Stage 8.** Criteria 1-2 pass. Criterion 3 cannot be checked until the Stage 8 PR exists. Human decision (2026-12-23): "MF-4: keep OPEN until Stage 8 (PR Test Evidence)." Carry this forward as a Stage 8 gate: the PR Test Evidence must carry the 109.81 / 23.75 / 11.27 ms numbers from `e9f9eeb` with the T12 baseline labeled not comparable.
 
 ## 8. Re-verification summary
 
 | MF | Commit | Status |
 |---|---|---|
 | MF-1 | `54c88f2` | **Closed** |
-| MF-2 | `f060262` | **Open (reopened)**: root-cause fix required. Default config 2 of 20 test runs failed (R15(g)); one worker 10 of 10 passed. Serial mode not accepted. |
+| MF-2 | `f060262` | **Closed as documented limitation** (human decision, not a fix). Default-worker lens runs: 2 of 20 failed on R15(g); developer reproduction 0 of 40 failed; one worker 10 of 10 passed. Mutant still detected 10 of 10. |
 | MF-3 | `58173a7` | **Closed**: `qs` accepted as a known limitation (human decision). |
-| MF-4 | `e9f9eeb` | **Open until Stage 8** PR Test Evidence (criteria 1-2 pass). |
+| MF-4 | `e9f9eeb` | **Open, deferred to Stage 8**: PR Test Evidence does not exist yet. Criteria 1-2 pass. |
 
-Stage 6 is **not complete**: MF-2 and MF-4 remain open. Should-notes S-1 to S-10 are unchanged and remain recorded for the PR.
+**Stage 6 is complete**, with MF-4 carried into Stage 8 by human decision. Should-notes S-1 to S-10 remain recorded for the PR. The PR must carry the MF-2 and MF-3 known limitations.
 
 ## 9. Approvals
 
-Recorded in `.claude/rules/workflow-state.md` (Approvals table): the 2026-12-23 findings agreement (row 6), the re-verification row (row 6b), and the decision row (row 6c) that closes MF-1 and MF-3, reopens MF-2, and keeps MF-4 open.
+Recorded in `.claude/rules/workflow-state.md` (Approvals table): the 2026-12-23 findings agreement (row 6), the re-verification row (row 6b), the decision row (row 6c), and the closing decision row (row 6d). Row 6d closes MF-2 as a documented limitation, keeps MF-4 open until Stage 8, and completes Stage 6.
