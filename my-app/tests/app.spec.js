@@ -413,3 +413,17 @@ test('R13: GET /api/items trims the category query and maps blank to Uncategoriz
     expect(rows.map((r) => r.name)).toContain(blankName);
   }
 });
+
+// R14: code-point length limit (NFR-4 f; FR-7; Q6). 50 emoji are 100 UTF-16 units but 50 code points.
+test('R14: a 50-emoji category is accepted (201) and a 51-emoji category is rejected (400)', async ({ request }) => {
+  const fifty = '\u{1F600}'.repeat(50);
+  const fiftyOne = '\u{1F600}'.repeat(51);
+
+  const ok = await request.post('/api/items', { data: { name: unique('R14-50'), category: fifty } });
+  expect(ok.status()).toBe(201);
+  expect((await ok.json()).category).toBe(fifty);
+
+  const tooLong = await request.post('/api/items', { data: { name: unique('R14-51'), category: fiftyOne } });
+  expect(tooLong.status()).toBe(400);
+  expect((await tooLong.json()).error).toMatch(/50 characters/i);
+});
