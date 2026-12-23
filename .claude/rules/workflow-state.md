@@ -208,3 +208,5 @@ before Stage 1, as it should have). To open a genuine PR:
 | R4 GET trim and blank mapping | ✅ Done | `258c674` | padded and blank queries verified; array 400 kept; Playwright 16/16 |
 | R5 GET /api/categories | ✅ Done | `8130c0f` | newest spelling per group; ASCII-only split kept; sorted by LOWER; Playwright 16/16 |
 | R6 empty-value All sentinel | ✅ Done | `bcaa003` | no literal All in logic; Stage 3 must-fix applied; Playwright 16/16 (dev server reused, see R7) |
+| R7 dropdown from /api/categories, ASCII key, union entry | ✅ Done | `54e95b6` | fresh-start Playwright 16/16; R9 spec update folded in |
+| R9 spec key assertions (pulled into R7) | ✅ Done | `54e95b6` | app.spec.js lines 144, 228 |
