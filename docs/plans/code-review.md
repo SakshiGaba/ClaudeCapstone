@@ -1,6 +1,6 @@
 # Code Review: ITEMS-101 — Categorize and Filter Items (re-run, rev 2)
 
-**Status:** Findings agreed with human on 2026-12-23. Must-fix items MF-1 to MF-4 are **OPEN** (not yet fixed). Stage 6 is not complete until the fixes are re-verified.
+**Status:** Findings agreed with human on 2026-12-23. Re-verification on 2026-12-23 (section 7): **MF-1 Closed.** MF-2 **Open** (criterion 1 fails under the default parallel config). MF-3 **Open** pending explicit human acceptance of the documented `qs` deviation. MF-4 **Open** until Stage 8's PR Test Evidence carries the numbers. **Stage 6 is not complete.**
 **Reviewed:** `my-app/server`, `my-app/client`, `my-app/tests`, `my-app/server/scripts` (as of commit `285256f`, branch `rerun/items-101-e2e`). Diff reviewed: `692dfc1..285256f` (R1-R16, 6 files, +471 / -64).
 **Supersedes:** the first-run review of 2026-09-12 (`764bc4d`, fixes `64e4948`). That version stays in git history.
 
@@ -144,8 +144,68 @@ Note: whether `node-sqlite3` fails fast or waits on the lock depends on its busy
 
 ## 7. Fixes Applied
 
-None yet. MF-1, MF-2, MF-3 and the MF-4 documentation change are open. The developer agent will apply them as separate commits, and this section will be filled in with commit references after re-verification.
+Re-verified on 2026-12-23 at HEAD `e9f9eeb` (all four fix commits present; `server/index.js` unchanged since `285256f`). Verification is by reading the commits and by running tests: full suite `npx playwright test --retries=0` (27/27 passed, exit 0), `startup.spec.js` R15 runs, and `npm audit` for all three trees.
 
-## 8. Approvals
+### MF-1 — commit `54c88f2` — CLOSED
 
-Recorded in `.claude/rules/workflow-state.md` (Approvals table, stage `code-review` re-run).
+| Criterion | Result | Evidence |
+|---|---|---|
+| 1. 500 on initial load: page not blank, error shown, no empty-state text | PASS | `app.spec.js` MF-1(a) asserts `role=alert` text, `h1`, `#category-filter` visible, and both empty-state strings absent. Full suite passed. Pre-fix App.js has no alert element, so the test cannot pass on it (by reading). |
+| 2. Filter change then 500: earlier rows gone, error shown | PASS | MF-1(b) stubs `/api/items` by `category` param. Asserts the `home` row is absent after the `work` 500. Full suite passed. |
+| 3. All existing specs still pass | PASS | Full suite 27/27 at `e9f9eeb`. |
+| 4. Result recorded against the fixed code | PASS | Full-suite log (this run). |
+
+Code check (`App.js`): `if (!r.ok) throw` (line 27), and the catch clears rows and sets the error (lines 37-42). `loadCategories` still checks `r.ok`. `itemsSeq` unchanged.
+
+### MF-2 — commit `f060262` — OPEN (criterion 1 FAILS)
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| 1. Gated code passes 10 consecutive full runs | **FAIL** | Default config (parallel workers, `--repeat-each=10`, `-g` not set): 18 of 20 passed. R15(g) failed in 2 runs (repeat 6 and repeat 7) at `expect(accepted).toBe(false)` (startup.spec.js line 70). The `code === 1` and `Fatal:` assertions passed in those runs. A closed port accepted 0 of 2000 probes in a separate check, so the accepted connection was a real listener on that port. The gated child had already exited. Re-run with `--workers=1` (`--repeat-each=10`): 10 of 10 passed. The failure is therefore concurrency-dependent. The mechanism is **not identified**. Candidate: another test's process on a port reused across parallel `freePort()` calls. Unconfirmed. |
+| 2. Ungated mutant fails R15(g) 10 of 10 | PASS | Mutant at scratch `scratchpad\mut\index.js` (ungated `app.listen`), `ITEMS_SERVER_DIR` set: 10 of 10 failed at line 70. |
+| 3. R15(h) still passes | PASS | R15(h) passed in all 10 gated repeats and all 10 mutant repeats (`-g R15(g)` run excludes h, so h was checked only in the gated run). |
+| 4. Mutant and temp DB stay outside the repo | PASS | Mutant lives in scratch. No repo change to `server/index.js`. |
+| 5. Lock behavior confirmed | PASS (indirect) | Gated tests pass; the commit states SQLITE_BUSY after about 2 s. I did not separately time the busy wait. |
+
+**Reason open:** criterion 1 is the default test config, not a single-worker config. Options for the developer, decided with the human: (a) find and remove the port-reuse interference (for example, a per-spawn port reservation or a check that the listener on the port is the spawned child), or (b) mark the R15 tests `mode: 'serial'` so they never run concurrently. Option (b) passed 10 of 10 in this check, but it is a workaround, so the human should choose it. Re-verify with the default config, 10 consecutive runs.
+
+### MF-3 — commit `58173a7` — OPEN pending human acceptance of the `qs` deviation
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| 1. No `proxy-addr`, `body-parser`, `qs`, `semver`, or `ip-address` findings in server prod audit | **PARTIAL** | `proxy-addr` and `body-parser` cleared (installed 2.0.8 and 1.20.9). `ip-address` and `semver` cleared. `qs` remains: top-level 6.15.5 in the vulnerable range, nested 6.16.3 under body-parser. `express@4.22.2` pins its own `qs` (`~6.15.1`), so clearing it needs an express upgrade or a `package.json` override. The human declined the override. **Human-approved deviation, documented here as a known limitation.** |
+| 2. `package.json` unchanged, only `package-lock.json` changed | PASS | `git diff 285256f HEAD --stat` shows only `my-app/server/package-lock.json` (31 insertions, 27 deletions). |
+| 3. `sqlite3` remains 5.1.7 | PASS | Installed `sqlite3@5.1.7`. |
+| 4. Full suite passes | PASS | Full suite 27/27 at HEAD. |
+| 5. Express still serves items routes | PASS | Covered by the full suite (API specs). |
+
+Current server audit: prod 9 (1 critical `tar`, 4 high in the `sqlite3`/`node-gyp`/`make-fetch-happen`/`cacache` chain, 2 moderate, 2 low). Full 11. The `sqlite3` 6.0.1 bump is still deferred (S-9). `my-app/` root prod 0. Client full 55, unchanged (S-8).
+
+**Known limitation (for the PR):** `qs` moderate (GHSA-x5fp-wj9c-mxmx, GHSA-6pq8-jhm2-2vcw, GHSA-4mjr-xmp4-gh2g) remains in the server runtime tree because `express@4.22.2` pins `qs` to `~6.15.1`. Reason: the only non-breaking clearing path needs an express upgrade or an override, and the human declined the override in this round. The affected code path is the query-string parser; this app passes `category` as a single string, and arrays are rejected with 400 (covered by the repeated-param spec). Re-check on the next express release.
+
+**Status:** criteria 2-5 pass; criterion 1 fails only on the human-declined `qs` override. Not closed until the human explicitly accepts this deviation as the closing condition. If accepted, mark Closed.
+
+### MF-4 — commit `e9f9eeb` — OPEN until Stage 8 carries the numbers
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| 1. R16 row no longer says "unchanged"; names the 1,667-row set | PASS | `docs/plans/impl-plan.md` line 46: "The filtered query is the same, but its result set changed ... 1,667 rows (about 1,000 before)". The word "unchanged" does not appear in the R16 row (grep count 0). |
+| 2. Numbers from a fresh run, with command, DB path, and result | PASS | Commit `e9f9eeb` records the command (`DB_PATH=<scratch>/load.db`, `LOAD_TEST_BASE_URL=http://localhost:5910`), the results (unfiltered 109.81 ms, filtered 23.75 ms over 1,667 rows, categories 11.27 ms), and `NFR-1 PASSED`. I did not reproduce those exact values. My own scratch run gave 122.96 ms, 30.65 ms, and 11.62 ms, all under the threshold, which is within normal variance. |
+| 3. PR Test Evidence carries the same numbers, with the T12 baseline marked not comparable | DEFERRED | No PR Test Evidence section exists yet (Stage 8). Cannot be verified now. |
+
+**Status:** criteria 1-2 pass. Criterion 3 can only be checked at Stage 8, so MF-4 stays open until then.
+
+## 8. Re-verification summary
+
+| MF | Commit | Status |
+|---|---|---|
+| MF-1 | `54c88f2` | **Closed** |
+| MF-2 | `f060262` | **Open**: criterion 1 fails under the default parallel config (2 of 10 runs). Not reproduced single-worker (10 of 10). |
+| MF-3 | `58173a7` | **Open pending human acceptance** of the `qs` deviation (criteria 2-5 pass). |
+| MF-4 | `e9f9eeb` | **Open until Stage 8** PR Test Evidence (criteria 1-2 pass). |
+
+Stage 6 is **not complete**. Should-notes S-1 to S-10 are unchanged and remain recorded for the PR.
+
+## 9. Approvals
+
+Recorded in `.claude/rules/workflow-state.md` (Approvals table): the 2026-12-23 findings agreement (row 6) and the re-verification row (row 6b), quoting the coordinator's decisions.
