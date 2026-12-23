@@ -204,3 +204,4 @@ before Stage 1, as it should have). To open a genuine PR:
 |---|---|---|---|
 | R1 migration completion point + open callback | ✅ Done | `84b1fb0` | Playwright 16/16; open-error and fail-fast verified |
 | R2 DB_PATH override | ✅ Done | `43aaab9` | Default path unchanged; temp DB verified; Playwright 16/16 |
+| R3 code-point length | ✅ Done | `14e1fe4` | 50 emoji 201 / 51 emoji 400; Playwright 16/16 |
